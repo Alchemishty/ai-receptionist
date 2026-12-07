@@ -1,4 +1,5 @@
 {
+  "framework": "nextjs",
   "regions": ["bom1"],
   "installCommand": "pnpm install --frozen-lockfile"
 }

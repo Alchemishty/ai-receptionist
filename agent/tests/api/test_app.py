@@ -63,7 +63,9 @@ async def test_health_reports_voice_worker_staleness() -> None:
     now = datetime.now(UTC)
 
     async def voice_worker(last_seen_at: datetime) -> dict[str, object]:
-        read_model = StaticCallReadModel(worker_heartbeats=[("receptionist", last_seen_at)])
+        read_model = StaticCallReadModel(
+            worker_heartbeats=[("receptionist-one-model", last_seen_at)]
+        )
         async with client_for(create_app(deps_with(read_model=read_model))) as http:
             body: dict[str, object] = (await http.get("/api/health")).json()["voice_worker"]
         return body

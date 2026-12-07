@@ -138,7 +138,9 @@ class ApiSettings:
     livekit: LiveKitSettings | None = None
     livekit_missing_variable: str = "LIVEKIT_URL"
     cartesia_api_key: str = ""  # empty: name previews answer 503 naming CARTESIA_API_KEY
-    timeouts: TimeoutConfig = field(default_factory=TimeoutConfig)  # typed calls' limits
+    timeouts: TimeoutConfig = field(
+        default_factory=lambda: TimeoutConfig(play_waiting_fillers=False)
+    )
     # Public guardrails (Plan 3d): the shared call cap; local default has none.
     deployment: DeploymentSettings = field(
         default_factory=lambda: DeploymentSettings(AppEnvironment.LOCAL, None)
