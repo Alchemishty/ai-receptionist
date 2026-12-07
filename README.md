@@ -63,18 +63,30 @@ These measurements came from the earlier browser deployment, before sparse extra
 
 The Screener was the largest measured model stage. Timers with the same starting point and overlapping stages should be read independently.
 
-### Sparse extraction + India endpoint
+### Browser replay with sparse extraction + Deepgram India
 
-The newer **local audio replay** covered five current golden cases and three historical cases. Four of eight matched their expected outcomes. The app rejected three sparse updates, and one call closed without saving the requested message.
+We replayed the earlier browser fixtures in Chromium over LiveKit Cloud, with the updated API and voice worker running on a local Mac. Each fixture ran three times. A browser audio probe measured microphone and playback onset on the same clock, and server traces supplied the stage timings below. The earlier baseline ran on the Mumbai deployment, so these are measurements of two setups.
+
+| Browser audio after caller speech ended | Median | Range |
+|---|---:|---:|
+| First pre-reply playback, including disclosure or filler (6 calls) | 1.35 s | 1.33–1.40 s |
+| Purpose question after the caller gave their name (3 calls) | 5.58 s | 5.49–5.78 s |
+| Delivery instructions began (1 of 3 delivery calls) | 6.72 s | One sample |
+
+Two of the three delivery calls played a message acknowledgement instead of giving drop-off instructions. The third began the delivery reply, and the capture ended before the full line was recorded. A separate extended capture verified the Gate 2 instructions, which began at **6.76 s**. The extended capture is outside the six-call summary.
 
 | Stage | Median | Range |
 |---|---:|---:|
-| Caller audio end → final STT transcript (9 turns) | 348 ms | 288–396 ms |
-| Screener request → accepted structured output (6 turns) | 2,290 ms | 1,527–2,742 ms |
-| Screening completed → reply dispatched (9 turns) | 2,267 ms | 1–4,015 ms |
-| Caller audio end → first reply detected (7 answered calls, including recovery prompts) | 5.21 s | 4.95–9.21 s |
+| Estimated speech end → VAD end notification | 256 ms | 256–257 ms |
+| Estimated speech end → final STT transcript | 231 ms | 209–280 ms |
+| Estimated speech end → turn committed | 502 ms | 501–502 ms |
+| Screener request → complete structured output | 1,915 ms | 1,723–2,428 ms |
+| Cartesia request → first audio byte | 92 ms | 81–141 ms |
+| TTS request → server playback callback | 98 ms | 87–158 ms |
+| Browser elapsed time minus server elapsed time | 388 ms | 340–429 ms |
+| Browser ↔ LiveKit round trip | 16 ms | 15–19 ms |
 
-In a separate successful Swiggy replay, the Gate 2 instructions began at **5.49 s**. Screening finished at **2.71 s**, and the instructions waited **2.51 s** for the disclosure and acknowledgement already playing. The newer build has yet to be measured with the browser timing setup.
+The server traces recorded no Responder calls in these six runs. The interval between the first pre-reply audio and the substantive reply includes playback of the disclosure and acknowledgement. The browser–server difference subtracts two elapsed measurements with different speech-end detectors.
 
 ### What we tried
 
