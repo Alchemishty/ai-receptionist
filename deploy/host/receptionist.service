@@ -1,0 +1,23 @@
+# The demo stack under systemd (installed by bootstrap.sh). Secrets are written to a tmpfs
+# before every start and never to disk; the release's non-secret settings come from
+# /srv/receptionist/current/release.env (RECEPTIONIST_IMAGE, API_HOSTNAME, ...).
+[Unit]
+Description=AI Call Screener demo stack
+Requires=docker.service
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/srv/receptionist/current/release.env
+Environment=RECEPTIONIST_ENV_DIR=/run/receptionist
+Environment=DATABASE_CA_FILE=/run/receptionist/database-ca.pem
+ExecStartPre=/srv/receptionist/current/host/write-secrets.sh
+ExecStart=/usr/bin/docker compose -p receptionist -f /srv/receptionist/current/compose.yml up -d --no-build --remove-orphans
+ExecStop=/usr/bin/docker compose -p receptionist -f /srv/receptionist/current/compose.yml stop --timeout 660
+# Longer than the voice service's 660 s stop grace (L98: keep these in step).
+TimeoutStopSec=720
+
+[Install]
+WantedBy=multi-user.target

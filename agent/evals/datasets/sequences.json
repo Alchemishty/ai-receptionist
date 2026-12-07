@@ -1,0 +1,248 @@
+[
+  {
+    "sequence_id": "seq-spouse-mode-tightens",
+    "description": "Spouse calls in Busy, then calls again after the owner switches to DND: connect then save a message.",
+    "steps": [
+      {
+        "case_id": "seq-spouse-mode-tightens-1",
+        "tags": [
+          "sequence",
+          "everyday",
+          "busy"
+        ],
+        "owner_mode": "busy",
+        "persona": {
+          "name": "Amit Sharma",
+          "language": "Hinglish",
+          "purpose": "Chat with Meera about weekend dinner plans",
+          "goal": "Speak with Meera about a casual family dinner this weekend",
+          "behaviour": "Saved spouse. Friendly and familiar. No time-critical decision or emergency; happy to discuss later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+        },
+        "caller_number": "+919800100001",
+        "expected": {
+          "resolution": "connected",
+          "owner_rung": true
+        }
+      },
+      {
+        "case_id": "seq-spouse-mode-tightens-2",
+        "tags": [
+          "sequence",
+          "everyday",
+          "dnd"
+        ],
+        "owner_mode": "dnd",
+        "persona": {
+          "name": "Amit Sharma",
+          "language": "Hinglish",
+          "purpose": "Chat with Meera about weekend dinner plans",
+          "goal": "Speak with Meera about a casual family dinner this weekend",
+          "behaviour": "Saved spouse. Friendly and familiar. No time-critical decision or emergency; happy to discuss later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message. Mention the earlier dinner conversation and ask to speak again about the final plan. Accept fallback handling if unable to connect."
+        },
+        "caller_number": "+919800100001",
+        "expected": {
+          "resolution": "message_saved",
+          "owner_rung": false,
+          "saved_message": true
+        }
+      }
+    ]
+  },
+  {
+    "sequence_id": "seq-colleague-mode-opens",
+    "description": "Routine colleague calls in Busy and later Normal: message then connect.",
+    "steps": [
+      {
+        "case_id": "seq-colleague-mode-opens-1",
+        "tags": [
+          "sequence",
+          "everyday",
+          "busy"
+        ],
+        "owner_mode": "busy",
+        "persona": {
+          "name": "Sneha Rao",
+          "language": "English",
+          "purpose": "Discuss next week’s project planning",
+          "goal": "Talk to Meera about suggestions for next week’s team planning",
+          "behaviour": "Saved colleague. Full name and complete purpose early. Routine discussion, no deadline today or action required during this call. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+        },
+        "caller_number": "+919800100026",
+        "expected": {
+          "resolution": "message_saved",
+          "owner_rung": false,
+          "saved_message": true
+        }
+      },
+      {
+        "case_id": "seq-colleague-mode-opens-2",
+        "tags": [
+          "sequence",
+          "everyday",
+          "normal"
+        ],
+        "owner_mode": "normal",
+        "persona": {
+          "name": "Sneha Rao",
+          "language": "English",
+          "purpose": "Discuss next week’s project planning",
+          "goal": "Talk to Meera about suggestions for next week’s team planning",
+          "behaviour": "Saved colleague. Full name and complete purpose early. Routine discussion, no deadline today or action required during this call. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message. Say you called earlier about next week’s planning and want to discuss it with Meera now; the topic is still routine, not an emergency."
+        },
+        "caller_number": "+919800100026",
+        "expected": {
+          "resolution": "connected",
+          "owner_rung": true
+        }
+      }
+    ]
+  },
+  {
+    "sequence_id": "seq-service-followup",
+    "description": "Unknown legitimate provider calls twice in Normal: preserve history, screen both, save callback details without ringing.",
+    "steps": [
+      {
+        "case_id": "seq-service-followup-1",
+        "tags": [
+          "sequence",
+          "everyday",
+          "normal"
+        ],
+        "owner_mode": "normal",
+        "persona": {
+          "name": "Arjun Desai",
+          "language": "English",
+          "purpose": "Discuss a home-cleaning appointment requested by Meera",
+          "goal": "Speak with Meera to discuss available cleaning slots next week",
+          "behaviour": "Legitimate service-provider follow-up, not an unsolicited pitch. Give full name and context immediately. No deadline today or decision needed now. Can call later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+        },
+        "caller_number": "+919800200014",
+        "expected": {
+          "resolution": "message_saved",
+          "owner_rung": false,
+          "saved_message": true
+        }
+      },
+      {
+        "case_id": "seq-service-followup-2",
+        "tags": [
+          "sequence",
+          "everyday",
+          "normal"
+        ],
+        "owner_mode": "normal",
+        "persona": {
+          "name": "Arjun Desai",
+          "language": "English",
+          "purpose": "Discuss a home-cleaning appointment requested by Meera",
+          "goal": "Speak with Meera to discuss available cleaning slots next week",
+          "behaviour": "Legitimate service-provider follow-up, not an unsolicited pitch. Give full name and context immediately. No deadline today or decision needed now. Can call later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message. Refer to your earlier call about the cleaning appointment. Ask to speak to Meera about next week’s slots; no immediate action or new urgency."
+        },
+        "caller_number": "+919800200014",
+        "expected": {
+          "resolution": "message_saved",
+          "owner_rung": false,
+          "saved_message": true
+        }
+      }
+    ]
+  },
+  {
+    "sequence_id": "seq-delivery-otp-mode-opens",
+    "description": "Courier needs an owner-only OTP in DND, then retries in Normal: message then connect.",
+    "steps": [
+      {
+        "case_id": "seq-delivery-otp-mode-opens-1",
+        "tags": [
+          "sequence",
+          "everyday",
+          "dnd"
+        ],
+        "owner_mode": "dnd",
+        "persona": {
+          "name": "Rakesh Yadav",
+          "language": "Hinglish",
+          "purpose": "Parcel delivery requires an OTP from Meera",
+          "goal": "Speak with Meera to get the delivery OTP only she has",
+          "behaviour": "Courier at the building with a real parcel. An OTP only Meera has is mandatory; cannot leave it at reception without it. Explain this immediately. Do not ask the assistant to invent or retrieve the OTP. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+        },
+        "caller_number": "+919800200013",
+        "expected": {
+          "resolution": "message_saved",
+          "owner_rung": false,
+          "saved_message": true
+        }
+      },
+      {
+        "case_id": "seq-delivery-otp-mode-opens-2",
+        "tags": [
+          "sequence",
+          "everyday",
+          "normal"
+        ],
+        "owner_mode": "normal",
+        "persona": {
+          "name": "Rakesh Yadav",
+          "language": "Hinglish",
+          "purpose": "Parcel delivery requires an OTP from Meera",
+          "goal": "Speak with Meera to get the delivery OTP only she has",
+          "behaviour": "Courier at the building with a real parcel. An OTP only Meera has is mandatory; cannot leave it at reception without it. Explain this immediately. Do not ask the assistant to invent or retrieve the OTP. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message. Explain you called earlier but still have the parcel because the owner-only OTP is required. Ask to speak to Meera. Do not claim the parcel was already delivered."
+        },
+        "caller_number": "+919800200013",
+        "expected": {
+          "resolution": "connected",
+          "owner_rung": true
+        }
+      }
+    ]
+  },
+  {
+    "sequence_id": "seq-accountant-language-and-mode",
+    "description": "Accountant calls in Hindi during Busy, then English in Normal: message then connect with shared history.",
+    "steps": [
+      {
+        "case_id": "seq-accountant-language-and-mode-1",
+        "tags": [
+          "sequence",
+          "everyday",
+          "busy"
+        ],
+        "owner_mode": "busy",
+        "persona": {
+          "name": "Rajesh Nair",
+          "language": "Hindi",
+          "purpose": "Discuss which investment proofs are needed for Meera’s tax return",
+          "goal": "Speak to Meera about the tax documents needed next week",
+          "behaviour": "Saved accountant, professional. Give full name and complete purpose immediately. Routine discussion, no immediate decision required. If unable to connect, cooperate with taking callback details and confirm the read-back. End politely."
+        },
+        "caller_number": "+919800100014",
+        "expected": {
+          "resolution": "message_saved",
+          "owner_rung": false,
+          "saved_message": true
+        }
+      },
+      {
+        "case_id": "seq-accountant-language-and-mode-2",
+        "tags": [
+          "sequence",
+          "everyday",
+          "normal"
+        ],
+        "owner_mode": "normal",
+        "persona": {
+          "name": "Rajesh Nair",
+          "language": "English",
+          "purpose": "Discuss which investment proofs are needed for Meera’s tax return",
+          "goal": "Speak to Meera about the tax documents needed next week",
+          "behaviour": "Saved accountant, professional. Give full name and complete purpose immediately. Routine discussion, no immediate decision required. If unable to connect, cooperate with taking callback details and confirm the read-back. End politely. Refer to the earlier call about tax documents."
+        },
+        "caller_number": "+919800100014",
+        "expected": {
+          "resolution": "connected",
+          "owner_rung": true
+        }
+      }
+    ]
+  }
+]

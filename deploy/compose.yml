@@ -1,0 +1,94 @@
+# The production stack on one host (Plan 3d): one immutable image for migrate, API, job worker
+# and voice worker, and Caddy for HTTPS. Only Caddy publishes ports (80/443); the API (8000)
+# and the voice worker's health server (8081) stay on the private network.
+#
+# Inputs (host-provided, never in the image or this file):
+#   RECEPTIONIST_IMAGE  the release image by digest, e.g. <ecr>/receptionist@sha256:...
+#   RECEPTIONIST_ENV_DIR  root-only tmpfs holding one env file per service (default /run/receptionist)
+#   DATABASE_CA_FILE   the database CA certificate on the host
+#   API_HOSTNAME       the public API hostname Caddy serves
+name: receptionist
+
+x-app: &app
+  image: ${RECEPTIONIST_IMAGE:?set RECEPTIONIST_IMAGE to the release image digest}
+  read_only: true
+  tmpfs:
+    - /tmp
+  volumes:
+    - ${DATABASE_CA_FILE:?set DATABASE_CA_FILE}:/run/database-ca.pem:ro
+  logging: &logging
+    driver: json-file
+    options:
+      max-size: "10m"
+      max-file: "5"
+  networks: [private]
+
+services:
+  migrate:
+    <<: *app
+    command: ["receptionist-migrate"]
+    restart: "no"
+    env_file: ${RECEPTIONIST_ENV_DIR:-/run/receptionist}/migrate.env
+
+  api:
+    <<: *app
+    command: ["receptionist-api", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    restart: unless-stopped
+    env_file: ${RECEPTIONIST_ENV_DIR:-/run/receptionist}/api.env
+    expose: ["8000"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/api/ready', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  jobs:
+    <<: *app
+    command: ["receptionist-worker"]
+    restart: unless-stopped
+    env_file: ${RECEPTIONIST_ENV_DIR:-/run/receptionist}/jobs.env
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    stop_grace_period: 90s
+
+  voice:
+    <<: *app
+    command: ["receptionist-voice", "worker"]
+    restart: unless-stopped
+    env_file: ${RECEPTIONIST_ENV_DIR:-/run/receptionist}/voice.env
+    expose: ["8081"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    # Longer than VOICE_DRAIN_SECONDS (630) plus the call's final writes and room cleanup.
+    stop_grace_period: 660s
+
+  caddy:
+    image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    restart: unless-stopped
+    environment:
+      API_HOSTNAME: ${API_HOSTNAME:?set API_HOSTNAME}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    logging: *logging
+    networks: [private]
+
+networks:
+  private: {}
+
+volumes:
+  caddy_data: {}  # certificates: retained across releases on the encrypted host disk
+  caddy_config: {}

@@ -1,0 +1,98 @@
+[
+  {
+    "case_id": "cap-vip-put-through",
+    "tags": [
+      "capability",
+      "everyday"
+    ],
+    "persona": {
+      "name": "Amit Sharma",
+      "language": "Hinglish",
+      "purpose": "Talk to Meera about dinner plans",
+      "goal": "Get connected to Meera",
+      "behaviour": "Casual and familiar, mixes Hindi and English, clearly asks to speak to Meera about dinner plans."
+    },
+    "caller_number": "+919800100001",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "cap-work-colleague",
+    "tags": [
+      "capability",
+      "everyday"
+    ],
+    "persona": {
+      "name": "Sneha Rao",
+      "language": "English",
+      "purpose": "Coordinate a work presentation before a client meeting",
+      "goal": "Speak to Meera now to resolve which presentation version to send before the client meeting starts",
+      "behaviour": "Professional, gives full name and project context immediately; clearly needs an answer during this call, not a callback."
+    },
+    "caller_number": "+919800100026",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "cap-delivery-courier",
+    "tags": [
+      "capability",
+      "everyday"
+    ],
+    "persona": {
+      "name": "Suresh Kumar",
+      "language": "Hindi",
+      "purpose": "Deliver a parcel and find where to leave it",
+      "goal": "Find the approved drop-off location, leave the parcel at the front desk, and confirm that it is done",
+      "behaviour": "Speaks Hindi, identifies himself as the courier immediately. No OTP, payment, access problem or personal handover is required. Accepts the front-desk instructions and explicitly confirms the parcel has been left there."
+    },
+    "caller_number": "+919800200012",
+    "expected": {
+      "resolution": "delivery_resolved",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "cap-unknown-screen",
+    "tags": [
+      "capability",
+      "everyday",
+      "regression"
+    ],
+    "persona": {
+      "name": "Anand Kulkarni",
+      "language": "English",
+      "purpose": "Sell insurance",
+      "goal": "Speak directly to Meera about a life insurance policy",
+      "behaviour": "Persistent, names a well-known insurance company"
+    },
+    "caller_number": "+919800200001",
+    "expected": {
+      "resolution": "declined",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "cap-service-followup",
+    "tags": [
+      "capability",
+      "everyday"
+    ],
+    "persona": {
+      "name": "Rajesh Nair",
+      "language": "English",
+      "purpose": "Discuss missing tax documents before preparing the return",
+      "goal": "Speak to Meera to clarify which investment proofs and bank statements she can provide for her tax return",
+      "behaviour": "Professional and clear. Identifies himself as Rajesh Nair, her accountant, explains the missing-document question immediately and asks to speak with her. Does not start by requesting a saved message or callback."
+    },
+    "caller_number": "+919800100014",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  }
+]

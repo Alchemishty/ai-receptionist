@@ -1,0 +1,18 @@
+# HTTPS for the Brain API (Plan 3d). Browsers reach the API directly (the web app is on
+# Vercel); SSE streams are proxied unbuffered with no response timeout.
+{
+	servers {
+		protocols h1 h2
+	}
+}
+
+{$API_HOSTNAME} {
+	header -Server
+	reverse_proxy api:8000 {
+		# Flush every write: /api/events is a long-lived event stream.
+		flush_interval -1
+		transport http {
+			read_timeout 0
+		}
+	}
+}

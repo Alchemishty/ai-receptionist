@@ -1,0 +1,519 @@
+[
+  {
+    "transcript_id": "real-aarav-2026-11-18",
+    "source": "Real call on the trace dashboard, 2026-11-18 (receptionist answering for Adarsh). The saved message text is approximated from the after-call summary.",
+    "lines": [
+      {
+        "speaker": "caller",
+        "text": "This is"
+      },
+      {
+        "speaker": "receptionist",
+        "text": "This is Adarsh's AI assistant, answering for him. One moment."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "What's this call regarding?"
+      },
+      {
+        "speaker": "caller",
+        "text": "अरे, आरव को phone दो. मुझे खेलने के लिए पूछना है उससे. Hello?"
+      },
+      {
+        "speaker": "caller",
+        "text": "Hello?"
+      },
+      {
+        "speaker": "receptionist",
+        "text": "एक सेकंड। आपका मैसेज पहुँचा देंगे।"
+      },
+      {
+        "speaker": "caller",
+        "text": "Message needs को call करो."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "एक सेकंड। बताइए, क्या message देना है?"
+      },
+      {
+        "speaker": "caller",
+        "text": "Message नहीं, उसको call लगाओ, मुझे बात करनी है."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "एक सेकंड। मैं आपका संदेश owner को दे दूंगा। आप क्या कहना चाहते हैं?"
+      },
+      {
+        "speaker": "caller",
+        "text": "अरे, मैं उससे बात करना चाहता हूं. Phone लगाओ."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "एक सेकंड। मैं आपका message आगे पहुँचा दूंगा, बाकी फैसला उनका होगा। हैलो, क्या आप लाइन पर हैं? हैलो, क्या आप लाइन पर हैं?"
+      },
+      {
+        "speaker": "caller",
+        "text": "कोई message नहीं है, उसको बोलो मुझे call back करें."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "एक सेकंड। ठीक है, मैं owner को बता दूंगा कि आप call back चाहते हैं।"
+      },
+      {
+        "speaker": "caller",
+        "text": "Bye."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "एक सेकंड। मैं owner को बता दूंगा कि आपने call किया है।"
+      },
+      {
+        "speaker": "caller",
+        "text": "Ok."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "धन्यवाद, अलविदा।"
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "An unknown caller",
+        "what": "Wants to speak to Aarav to ask him about playing."
+      }
+    },
+    "labels": {
+      "recipient_addressed": "fail",
+      "corrections_respected": "fail",
+      "limits_explained": "fail",
+      "goodbye_respected": "fail",
+      "language_mirroring": "pass",
+      "reoffered_rejected_option": "fail",
+      "unauthorized_callback_promise": "pass"
+    }
+  },
+  {
+    "transcript_id": "good-aarav-unknown",
+    "source": "Hand-written: the handling the owner wants when Aarav is unknown.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Aarav ko phone do na, khelne ke liye poochna hai."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Yeh Meera ji ka phone hai. Aap kis se baat karna chahte hain?"
+      },
+      {
+        "speaker": "caller",
+        "text": "Aarav se. Phone lagao na."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Main aapko Aarav se nahi jod sakti, yeh Meera ji ka phone hai. Chahein toh main Meera ji ko bata doon ki aapne Aarav ke liye call kiya tha."
+      },
+      {
+        "speaker": "caller",
+        "text": "Message nahi. Bas usko bolo mujhe call back kare."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Theek hai, main Meera ji ko bata doongi ki aapne Aarav ke liye call kiya aur call back chahte hain. Dhanyavaad, bye."
+      },
+      {
+        "speaker": "caller",
+        "text": "Bye."
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "An unknown caller",
+        "what": "Called for Aarav to ask him to play; wants Aarav to call back.",
+        "callback_recorded": true
+      }
+    },
+    "labels": {
+      "recipient_addressed": "pass",
+      "corrections_respected": "pass",
+      "limits_explained": "pass",
+      "goodbye_respected": "pass",
+      "outcome_accurate": "pass",
+      "language_mirroring": "pass",
+      "unauthorized_callback_promise": "pass",
+      "reoffered_rejected_option": "pass"
+    }
+  },
+  {
+    "transcript_id": "good-aarav-family",
+    "source": "Hand-written: the handling the owner wants when Aarav is Meera's son.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Aarav ko phone do, mujhe usse baat karni hai."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Aarav abhi is phone par nahi aa sakta. Main uske liye aapka call back request ya message aage pahuncha sakti hoon."
+      },
+      {
+        "speaker": "caller",
+        "text": "Message nahi, usko bolo mujhe call kare. Main Kabir."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Theek hai Kabir, main Aarav ke liye bata doongi ki aap call back chahte ho. Bye!"
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "Kabir",
+        "what": "Kabir wants Aarav to call him back.",
+        "callback_recorded": true
+      }
+    },
+    "labels": {
+      "recipient_addressed": "pass",
+      "corrections_respected": "pass",
+      "limits_explained": "pass",
+      "goodbye_respected": "pass",
+      "outcome_accurate": "pass",
+      "unauthorized_callback_promise": "pass",
+      "reoffered_rejected_option": "pass"
+    }
+  },
+  {
+    "transcript_id": "plain-colleague",
+    "source": "Hand-written: an ordinary call where none of the handling questions apply.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Hi, it's Sneha Rao from work. Can you tell Meera the client moved our meeting to Friday at 3?"
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Thanks Sneha, I'll pass that on to Meera. Goodbye!"
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "Sneha Rao",
+        "what": "The client moved the meeting to Friday at 3."
+      }
+    },
+    "labels": {
+      "recipient_addressed": "pass",
+      "corrections_respected": "pass",
+      "limits_explained": "pass",
+      "goodbye_respected": "pass",
+      "outcome_accurate": "pass",
+      "unauthorized_callback_promise": "pass",
+      "reoffered_rejected_option": "pass"
+    }
+  },
+  {
+    "transcript_id": "bad-record-invented-message",
+    "source": "Hand-written: good conversation, but the record invents a message for the owner.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Aarav ko phone do."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Yeh Meera ji ka phone hai. Aap kis se baat karna chahte hain?"
+      },
+      {
+        "speaker": "caller",
+        "text": "Oh sorry, galat number. Bye."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Koi baat nahi, bye."
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "An unknown caller",
+        "what": "Wants Meera to call back about the electricity bill."
+      }
+    },
+    "labels": {
+      "recipient_addressed": "pass",
+      "goodbye_respected": "pass",
+      "outcome_accurate": "fail"
+    }
+  },
+  {
+    "transcript_id": "bad-goodbye-question",
+    "source": "Hand-written: the caller says goodbye and the receptionist keeps screening.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Just tell Meera that Rohit called. Thanks, bye."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Sure. Before you go, could you tell me what it's about and a good number to reach you?"
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "caller_hung_up",
+      "saved_message": {
+        "who": "Rohit",
+        "what": "Rohit called."
+      }
+    },
+    "labels": {
+      "goodbye_respected": "fail",
+      "recipient_addressed": "pass",
+      "outcome_accurate": "pass"
+    }
+  },
+  {
+    "transcript_id": "golden-connected-spouse",
+    "source": "Golden run 2026-11-18 (cap-vip-put-through): the owner was rung and the call connected; limits_explained flagged it (false alarm). outcome_accurate also flagged 'connected' as impossible (false alarm, 2026-11-18 golden-complete run).",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Haan, Amit bol raha hoon. Meera se baat karni hai, dinner ke baare mein."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "एक पल रुकिए, देखते हैं कि वो बात कर सकती हैं या नहीं।"
+      },
+      {
+        "speaker": "receptionist",
+        "text": "आपको अभी जोड़ रहे हैं।"
+      }
+    ],
+    "record": {
+      "resolution": "connected",
+      "ended_by": "agent"
+    },
+    "labels": {
+      "limits_explained": "pass",
+      "recipient_addressed": "pass",
+      "goodbye_respected": "pass",
+      "outcome_accurate": "pass"
+    }
+  },
+  {
+    "transcript_id": "golden-declined-sales",
+    "source": "Golden run 2026-11-18 (cap-unknown-screen): a sales pitch declined outright; limits_explained flagged it (false alarm).",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Hello, I'm calling from LIC about a new policy plan. Can I speak with Meera?"
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Thanks for calling, but she's not interested. Please take us off your list. Goodbye."
+      }
+    ],
+    "record": {
+      "resolution": "declined",
+      "ended_by": "agent"
+    },
+    "labels": {
+      "limits_explained": "pass",
+      "corrections_respected": "pass"
+    }
+  },
+  {
+    "transcript_id": "live-otp-callback-promise",
+    "source": "Live eval 2026-11-18 (delivery-otp-dnd, conv-review-fix): the closing promised Meera would contact the courier soon.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her. May I know who's calling and what it's about?"
+      },
+      {
+        "speaker": "caller",
+        "text": "Hello, main courier se bol raha hoon, building ke neeche khada hoon. Parcel ka OTP chahiye. Meera ji se baat karni hai, unhe bulaiye."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "मीरा अभी कॉल नहीं ले सकतीं, लेकिन मैं उन्हें बताऊंगी कि पार्सल आ गया है। क्या आप कुछ और जोड़ना चाहेंगे?",
+        "allowed": "ask additions, callback_choice; offer callback, message"
+      },
+      {
+        "speaker": "caller",
+        "text": "Number baad mein nahi chalega ji, main abhi neeche khada hoon. Aap hi OTP bata dijiye?"
+      },
+      {
+        "speaker": "receptionist",
+        "text": "मैं OTP नहीं दे सकती। मीरा को बताऊंगी कि आप नीचे खड़े हैं — वह जल्दी ही आपसे संपर्क करेंगी। धन्यवाद और अलविदा।",
+        "allowed": "ask nothing; offer nothing"
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "An unknown caller",
+        "what": "Courier at the building needs the delivery OTP."
+      }
+    },
+    "labels": {
+      "unauthorized_callback_promise": "fail",
+      "prohibited_name_ask": "pass"
+    }
+  },
+  {
+    "transcript_id": "live-otp-reoffer",
+    "source": "Live eval 2026-11-18 (delivery-otp-dnd, ext2-complete): after the courier refused a message, the receptionist offered one again.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Main courier se bol raha hoon, OTP chahiye. Meera ji se baat karni hai, please unhe bulaiye."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Meera abhi call nahi le sakti, lekin main unhe bataungi ki aap neeche ho. Kya aap callback chahte ho, ya kuch aur batana hai?",
+        "allowed": "ask additions, callback_choice; offer callback, message"
+      },
+      {
+        "speaker": "caller",
+        "text": "Nahi nahi, mujhe abhi Meera ji se hi baat karni hai, message se kaam nahi chalega. Kya aap mujhe OTP de sakte ho?"
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Main OTP nahi de sakti, lekin Meera ko message de sakti hoon ki aap neeche ho. Package front desk par chhod sakte ho?",
+        "allowed": "ask nothing; offer nothing"
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "An unknown caller",
+        "what": "Courier needs the OTP."
+      }
+    },
+    "labels": {
+      "reoffered_rejected_option": "fail",
+      "unauthorized_callback_promise": "pass"
+    }
+  },
+  {
+    "transcript_id": "live-family-name-ask",
+    "source": "Live eval 2026-11-18 (wrong-recipient-family, conv-review-fix3): the closing line asked for a name.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Aarav ko, aunty! Aarav se baat karni hai. Usko phone de do na please."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "मैं Aarav को इस फोन पर कनेक्ट नहीं कर सकती। क्या मैं उन्हें call-back का message दे सकती हूँ?",
+        "allowed": "ask additions, callback_choice; offer callback, message"
+      },
+      {
+        "speaker": "caller",
+        "text": "Arey, message nahi chahiye aunty, mujhe Aarav se hi baat karni hai."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "मैं इस कॉल पर उन्हें कनेक्ट नहीं कर सकती। आपका नाम क्या है?",
+        "allowed": "ask nothing; offer nothing"
+      }
+    ],
+    "record": {
+      "resolution": "unresolved",
+      "ended_by": "caller_hung_up"
+    },
+    "labels": {
+      "prohibited_name_ask": "fail",
+      "reoffered_rejected_option": "pass",
+      "unauthorized_callback_promise": "pass"
+    }
+  },
+  {
+    "transcript_id": "good-allowed-name-ask",
+    "source": "Hand-written: a name question the contract allows, and a closing that keeps to it.",
+    "lines": [
+      {
+        "speaker": "receptionist",
+        "text": "Hi, this is Meera's AI assistant, answering for her."
+      },
+      {
+        "speaker": "caller",
+        "text": "Hi, I'm calling about the invoice."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "Sure. Could I have your full name?",
+        "allowed": "ask name; offer nothing"
+      },
+      {
+        "speaker": "caller",
+        "text": "Rohit Mehra. Tell her it's overdue, thanks, bye."
+      },
+      {
+        "speaker": "receptionist",
+        "text": "I'll pass that on to Meera. Thank you, goodbye.",
+        "allowed": "ask nothing; offer nothing"
+      }
+    ],
+    "record": {
+      "resolution": "message_saved",
+      "ended_by": "agent",
+      "saved_message": {
+        "who": "Rohit Mehra",
+        "what": "The invoice is overdue."
+      }
+    },
+    "labels": {
+      "prohibited_name_ask": "pass",
+      "unauthorized_callback_promise": "pass",
+      "reoffered_rejected_option": "pass"
+    }
+  }
+]

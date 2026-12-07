@@ -1,0 +1,30 @@
+{
+  "display_name": "Aditya Kulkarni",
+  "spoken_name": "Aaditya Kulkarni",
+  "pronoun_subject": "he",
+  "pronoun_object": "him",
+  "mode": "normal",
+  "delivery_instructions": "Please leave parcels with the security desk at Gate 2, Tower B. Food orders can be handed to the guard at Gate 2.",
+  "delivery_faq": "Gate 1 is closed after 10 pm. Two-wheelers can park by the guard cabin.",
+  "vip_names": ["Aai ❤️", "Baba", "Sayali Tai", "Priya Manager"],
+  "rules": [
+    {
+      "instruction": "Always ring me if the society office calls.",
+      "scope": "word",
+      "target_name": "society office",
+      "action": "always_ring"
+    },
+    {
+      "instruction": "If my landlord calls, just take a message.",
+      "scope": "word",
+      "target_name": "landlord",
+      "action": "take_message"
+    },
+    {
+      "instruction": "Take a message for calls from HDFC Bank.",
+      "scope": "word",
+      "target_name": "HDFC Bank",
+      "action": "take_message"
+    }
+  ]
+}

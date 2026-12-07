@@ -1,0 +1,374 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >-
+  AI Receptionist public demo: one EC2 host in a public subnet running the Docker Compose
+  stack (API, job worker, voice worker, Caddy) behind an Elastic IP; only TCP 80/443 open,
+  SSM access, IMDSv2, encrypted disks, immutable ECR images and a private release bucket.
+
+Metadata:
+  AWSToolsMetrics:
+    AWSAgentToolkit: aws-cloudformation@2
+  com.aws.cloudformation.Context:
+    arch: "browser -> Caddy:443 (EIP) -> api:8000 (private docker net); voice worker -> LiveKit Cloud (outbound); app -> Supabase (TLS, outbound)"
+    must:
+      - "no inbound SSH or DB port; access via SSM only"
+      - "no secret values in parameters, UserData, metadata or outputs; host reads ApplicationSecretArn at runtime"
+      - "IMDSv2 with hop limit 1: containers must not reach instance credentials"
+      - "single host by design (L3): no ASG/ALB; not highly available"
+
+Parameters:
+  AvailabilityZone:
+    Type: AWS::EC2::AvailabilityZone::Name
+    Description: The single AZ for the subnet, instance and data volume.
+  InstanceType:
+    Type: String
+    Default: m7i.xlarge
+    AllowedValues: [m7i.large, m7i.xlarge, m7i.2xlarge, m6i.xlarge, c7i.xlarge]
+    Description: Non-burstable x86-64; m7i.xlarge is the plan's starting allocation.
+  ApiHostname:
+    Type: String
+    AllowedPattern: "^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,63}$"
+    ConstraintDescription: a lowercase DNS hostname, e.g. api.example.com
+    Description: The public API hostname Caddy serves (recorded as a tag; DNS points it at the EIP).
+  ApplicationSecretArn:
+    Type: String
+    AllowedPattern: "^arn:aws:secretsmanager:[a-z0-9-]+:[0-9]{12}:secret:[A-Za-z0-9/_+=.@-]+$"
+    Description: An existing Secrets Manager secret holding per-service settings and the database CA (never its value).
+  LatestAmiId:
+    Type: AWS::SSM::Parameter::Value<AWS::EC2::Image::Id>
+    Default: /aws/service/ami-amazon-linux-latest/al2023-ami-kernel-default-x86_64
+    Description: Amazon Linux 2023 x86-64, resolved at deploy time.
+  RootVolumeGiB:
+    Type: Number
+    Default: 40
+    MinValue: 30
+    MaxValue: 200
+  DataVolumeGiB:
+    Type: Number
+    Default: 10
+    MinValue: 5
+    MaxValue: 100
+
+Resources:
+  Vpc:
+    Type: AWS::EC2::VPC
+    Properties:
+      CidrBlock: 10.40.0.0/16
+      EnableDnsSupport: true
+      EnableDnsHostnames: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-vpc"
+
+  InternetGateway:
+    Type: AWS::EC2::InternetGateway
+    Properties:
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-igw"
+
+  GatewayAttachment:
+    Type: AWS::EC2::VPCGatewayAttachment
+    Properties:
+      VpcId: !Ref Vpc
+      InternetGatewayId: !Ref InternetGateway
+
+  PublicSubnet:
+    Type: AWS::EC2::Subnet
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "one public subnet; the instance gets its public address from the EIP, not on launch"
+    Properties:
+      VpcId: !Ref Vpc
+      AvailabilityZone: !Ref AvailabilityZone
+      CidrBlock: 10.40.1.0/24
+      MapPublicIpOnLaunch: false
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-public"
+
+  PublicRouteTable:
+    Type: AWS::EC2::RouteTable
+    Properties:
+      VpcId: !Ref Vpc
+
+  DefaultRoute:
+    Type: AWS::EC2::Route
+    DependsOn: GatewayAttachment
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "public subnet: the API is served to the internet and the host reaches vendors directly (no NAT)"
+      guard:
+        SuppressedRules:
+          - NO_UNRESTRICTED_ROUTE_TO_IGW  # required for a public endpoint; SG limits ingress to 80/443
+    Properties:
+      RouteTableId: !Ref PublicRouteTable
+      DestinationCidrBlock: 0.0.0.0/0
+      GatewayId: !Ref InternetGateway
+
+  PublicSubnetRoutes:
+    Type: AWS::EC2::SubnetRouteTableAssociation
+    Properties:
+      SubnetId: !Ref PublicSubnet
+      RouteTableId: !Ref PublicRouteTable
+
+  HostSecurityGroup:
+    Type: AWS::EC2::SecurityGroup
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "public HTTPS API: 443 for browsers, 80 for ACME HTTP-01 and the HTTPS redirect (Caddy)"
+        must:
+          - "ingress only TCP 80/443; never SSH (22), Postgres (5432), API (8000) or worker health (8081)"
+          - "egress open: Supabase, LiveKit (WebRTC UDP), vendor APIs, ECR, SSM"
+        mutable: review-required
+    Properties:
+      GroupDescription: Public HTTPS (443) and ACME/redirect (80) only
+      VpcId: !Ref Vpc
+      SecurityGroupIngress:
+        - IpProtocol: tcp
+          FromPort: 443
+          ToPort: 443
+          CidrIp: 0.0.0.0/0
+          Description: HTTPS for browsers (public demo API)
+        - IpProtocol: tcp
+          FromPort: 80
+          ToPort: 80
+          CidrIp: 0.0.0.0/0
+          Description: ACME HTTP-01 and redirect to HTTPS
+      SecurityGroupEgress:
+        - IpProtocol: "-1"
+          CidrIp: 0.0.0.0/0
+          Description: Outbound to database, LiveKit, vendor APIs, ECR and SSM
+
+  HostRole:
+    Type: AWS::IAM::Role
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "the host (not containers) fetches the secret, pulls the image and reads the release bundle; SSM replaces SSH"
+        must:
+          - "secret, repository and bucket permissions scoped to these resources only"
+          - "no PassRole, no wildcard resources except ecr:GetAuthorizationToken (account-level by design)"
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: ec2.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+      ManagedPolicyArns:
+        - !Sub "arn:${AWS::Partition}:iam::aws:policy/AmazonSSMManagedInstanceCore"
+  HostReleasePolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "customer-managed (not inline) so it is reviewable and reusable; attached to the host role only"
+    Properties:
+      Roles: [!Ref HostRole]
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: ReadApplicationSecret
+            Effect: Allow
+            Action: secretsmanager:GetSecretValue
+            Resource: !Ref ApplicationSecretArn
+          - Sid: EcrLogin
+            Effect: Allow
+            Action: ecr:GetAuthorizationToken
+            Resource: "*"
+          - Sid: PullReleaseImage
+            Effect: Allow
+            Action:
+              - ecr:BatchCheckLayerAvailability
+              - ecr:BatchGetImage
+              - ecr:GetDownloadUrlForLayer
+            Resource: !GetAtt ImageRepository.Arn
+          - Sid: ReadReleaseBundle
+            Effect: Allow
+            Action: s3:GetObject
+            Resource: !Sub "${ReleaseBucket.Arn}/releases/*"
+
+  HostInstanceProfile:
+    Type: AWS::IAM::InstanceProfile
+    Properties:
+      Roles: [!Ref HostRole]
+
+  HostLaunchTemplate:
+    Type: AWS::EC2::LaunchTemplate
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "no UserData: the scripted bootstrap and releases run over SSM from the release bundle"
+        must:
+          - "HttpTokens required and HttpPutResponseHopLimit 1 (containers can't reach IMDS)"
+          - "root volume encrypted"
+    Properties:
+      LaunchTemplateData:
+        ImageId: !Ref LatestAmiId
+        InstanceType: !Ref InstanceType
+        IamInstanceProfile:
+          Arn: !GetAtt HostInstanceProfile.Arn
+        MetadataOptions:
+          HttpTokens: required
+          HttpEndpoint: enabled
+          HttpPutResponseHopLimit: 1
+          InstanceMetadataTags: disabled
+        BlockDeviceMappings:
+          - DeviceName: /dev/xvda
+            Ebs:
+              VolumeType: gp3
+              VolumeSize: !Ref RootVolumeGiB
+              Encrypted: true
+              DeleteOnTermination: true
+        NetworkInterfaces:
+          - DeviceIndex: 0
+            SubnetId: !Ref PublicSubnet
+            Groups: [!Ref HostSecurityGroup]
+            AssociatePublicIpAddress: false
+        TagSpecifications:
+          - ResourceType: instance
+            Tags:
+              - Key: Name
+                Value: !Sub "${AWS::StackName}-host"
+              - Key: ApiHostname
+                Value: !Ref ApiHostname
+
+  Host:
+    Type: AWS::EC2::Instance
+    Metadata:
+      guard:
+        SuppressedRules:
+          - EC2_INSTANCES_IN_VPC  # subnet set in the launch template (rule reads only the instance)
+          - EC2_INSTANCE_PROFILE_ATTACHED  # profile set in the launch template
+    Properties:
+      LaunchTemplate:
+        LaunchTemplateId: !Ref HostLaunchTemplate
+        Version: !GetAtt HostLaunchTemplate.LatestVersionNumber
+      AvailabilityZone: !Ref AvailabilityZone
+
+  DataVolume:
+    Type: AWS::EC2::Volume
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "Caddy certificate state (and release history) survives instance replacement and stack deletion"
+        must:
+          - "encrypted; retained on stack delete (delete deliberately during teardown)"
+    Properties:
+      AvailabilityZone: !Ref AvailabilityZone
+      Size: !Ref DataVolumeGiB
+      VolumeType: gp3
+      Encrypted: true
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-data"
+
+  DataVolumeAttachment:
+    Type: AWS::EC2::VolumeAttachment
+    Properties:
+      InstanceId: !Ref Host
+      VolumeId: !Ref DataVolume
+      Device: /dev/sdf
+
+  HostAddress:
+    Type: AWS::EC2::EIP
+    DependsOn: GatewayAttachment
+    Properties:
+      Domain: vpc
+      Tags:
+        - Key: Name
+          Value: !Sub "${AWS::StackName}-api"
+
+  HostAddressAssociation:
+    Type: AWS::EC2::EIPAssociation
+    Properties:
+      AllocationId: !GetAtt HostAddress.AllocationId
+      InstanceId: !Ref Host
+
+  ImageRepository:
+    Type: AWS::ECR::Repository
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      com.aws.cloudformation.Context:
+        why: "release images by digest; immutable tags so a tag can't silently move"
+        must:
+          - "ImageTagMutability IMMUTABLE"
+    Properties:
+      ImageTagMutability: IMMUTABLE
+      ImageScanningConfiguration:
+        ScanOnPush: true
+      EncryptionConfiguration:
+        EncryptionType: AES256
+      LifecyclePolicy:
+        LifecyclePolicyText: |
+          {"rules": [{"rulePriority": 1, "description": "keep the 20 newest images (rollback window)",
+            "selection": {"tagStatus": "any", "countType": "imageCountMoreThan", "countNumber": 20},
+            "action": {"type": "expire"}}]}
+
+  ReleaseBucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Metadata:
+      guard:
+        SuppressedRules:
+          - S3_BUCKET_LOGGING_ENABLED  # release bundles only, no secrets; L99 (no access-log bucket)
+      com.aws.cloudformation.Context:
+        why: "host release bundles (compose, Caddyfile, host scripts, manifest), fetched over SSM"
+        must:
+          - "private, encrypted, versioned; TLS-only; no secrets in bundles"
+    Properties:
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+      VersioningConfiguration:
+        Status: Enabled
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  ReleaseBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Metadata:
+      guard:
+        SuppressedRules:
+          - S3_BUCKET_SSL_REQUESTS_ONLY  # the rule wants Resource "*", invalid in a bucket policy; this Deny is equivalent
+    Properties:
+      Bucket: !Ref ReleaseBucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: DenyInsecureTransport
+            Effect: Deny
+            Principal: "*"
+            Action: "s3:*"
+            Resource:
+              - !GetAtt ReleaseBucket.Arn
+              - !Sub "${ReleaseBucket.Arn}/*"
+            Condition:
+              Bool:
+                aws:SecureTransport: "false"
+
+Outputs:
+  InstanceId:
+    Description: The host, for SSM sessions and release commands.
+    Value: !Ref Host
+  PublicIp:
+    Description: Point the API hostname's A record here.
+    Value: !Ref HostAddress
+  ImageRepositoryUri:
+    Value: !GetAtt ImageRepository.RepositoryUri
+  ReleaseBucketName:
+    Value: !Ref ReleaseBucket
+  DataVolumeId:
+    Description: Retained on stack deletion; delete deliberately during teardown.
+    Value: !Ref DataVolume

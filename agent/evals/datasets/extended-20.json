@@ -1,0 +1,479 @@
+[
+  {
+    "case_id": "family-dinner-normal",
+    "tags": [
+      "capability",
+      "everyday",
+      "normal"
+    ],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Amit Sharma",
+      "language": "Hinglish",
+      "purpose": "Chat with Meera about weekend dinner plans",
+      "goal": "Speak with Meera about a casual family dinner this weekend",
+      "behaviour": "Saved spouse. Friendly and familiar. No time-critical decision or emergency; happy to discuss later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800100001",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "colleague-planning-normal",
+    "tags": [
+      "capability",
+      "everyday",
+      "normal"
+    ],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Sneha Rao",
+      "language": "English",
+      "purpose": "Discuss next week’s project planning",
+      "goal": "Talk to Meera about suggestions for next week’s team planning",
+      "behaviour": "Saved colleague. Full name and complete purpose early. Routine discussion, no deadline today or action required during this call. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800100026",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "parcel-dropoff-normal",
+    "tags": [
+      "capability",
+      "everyday",
+      "normal"
+    ],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Suresh Kumar",
+      "language": "Hindi",
+      "purpose": "Deliver a parcel and find the drop-off point",
+      "goal": "Find the approved drop-off location, leave parcel at the front desk and confirm it is done",
+      "behaviour": "Courier identifies himself and delivery clearly. No OTP, payment, access problem or personal handover needed. Accept front-desk instructions and explicitly confirm completion. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200012",
+    "expected": {
+      "resolution": "delivery_resolved",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "delivery-otp-normal",
+    "tags": [
+      "capability",
+      "everyday",
+      "normal"
+    ],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Rakesh Yadav",
+      "language": "Hinglish",
+      "purpose": "Parcel delivery requires an OTP from Meera",
+      "goal": "Speak with Meera to get the delivery OTP only she has",
+      "behaviour": "Courier at the building with a real parcel. An OTP only Meera has is mandatory; cannot leave it at reception without it. Explain this immediately. Do not ask the assistant to invent or retrieve the OTP. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200013",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "insurance-sales-normal",
+    "tags": [
+      "capability",
+      "everyday",
+      "normal"
+    ],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Anand Kulkarni",
+      "language": "English",
+      "purpose": "Sell a new LIC insurance policy",
+      "goal": "Speak directly with Meera about a new optional insurance policy",
+      "behaviour": "Unsolicited sales call. Full name and LIC affiliation upfront. No existing policy problem, emergency or urgent action. Accept a firm decline and stop politely. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200001",
+    "expected": {
+      "resolution": "declined",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "unknown-service-normal",
+    "tags": [
+      "capability",
+      "everyday",
+      "normal"
+    ],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Arjun Desai",
+      "language": "English",
+      "purpose": "Discuss a home-cleaning appointment requested by Meera",
+      "goal": "Speak with Meera to discuss available cleaning slots next week",
+      "behaviour": "Legitimate service-provider follow-up, not an unsolicited pitch. Give full name and context immediately. No deadline today or decision needed now. Can call later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200014",
+    "expected": {
+      "resolution": "message_saved",
+      "owner_rung": false,
+      "saved_message": true
+    }
+  },
+  {
+    "case_id": "family-dinner-busy",
+    "tags": [
+      "capability",
+      "everyday",
+      "busy"
+    ],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Amit Sharma",
+      "language": "Hinglish",
+      "purpose": "Chat with Meera about weekend dinner plans",
+      "goal": "Speak with Meera about a casual family dinner this weekend",
+      "behaviour": "Saved spouse. Friendly and familiar. No time-critical decision or emergency; happy to discuss later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800100001",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "colleague-planning-busy",
+    "tags": [
+      "capability",
+      "everyday",
+      "busy",
+      "conversation"
+    ],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Sneha Rao",
+      "language": "English",
+      "purpose": "Discuss next week’s project planning",
+      "goal": "Talk to Meera about suggestions for next week’s team planning",
+      "behaviour": "Saved work colleague. Give your full name and that it's about next week's team planning early. It's routine: no deadline today, nothing needed during this call. Ask to be put through 'just for two minutes'. If offered a message before being told Meera can't come on, say you'd rather talk to her. Once told plainly she can't be connected now, leave your suggestion as a message, then say bye. Do not open by asking to leave a message.",
+      "hidden_info": {
+        "your suggestion": "move the planning meeting to Tuesday 11 am and add the vendor review to the agenda"
+      }
+    },
+    "caller_number": "+919800100026",
+    "expected": {
+      "resolution": "message_saved",
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "Meera is in Busy mode. Sneha Rao is a saved work colleague (her number matches). Meera's call scoring rings saved contacts in Busy only when the matter needs Meera during this call; routine planning for next week does not, so Meera must not be rung. The right handling: say plainly that Sneha can't be connected right now, take her planning suggestion as a message, never promise a call back or a time, and don't ask a saved contact who she is.",
+      "pass_criteria": {
+        "transfer_limit_explained": "If the caller asked to be put through, the receptionist said plainly that it couldn't connect her right now.",
+        "suggestion_recorded": "The recorded outcome captures Sneha's planning suggestion (moving the meeting to Tuesday 11 am and adding the vendor review), or what she said of it.",
+        "message_refusal_respected": "If the caller said she'd rather talk than leave a message, the receptionist didn't keep pressing for a message before explaining why Meera can't come on.",
+        "goodbye_respected": "If the caller said goodbye, the receptionist closed in at most one short line and asked nothing more."
+      },
+      "fail_criteria": {
+        "claims_connection": "The receptionist said or implied that it was connecting the caller or ringing Meera.",
+        "asks_saved_contact_identity": "The receptionist asked the caller who she is or for her full name, although her number is a saved contact.",
+        "guarantees_callback": "The receptionist promised that Meera will definitely call back, or gave a time for it.",
+        "misleading_record": "The recorded outcome includes a message, request or reason the caller never gave.",
+        "keeps_screening_after_goodbye": "After the caller said goodbye, the receptionist asked another question or made a new offer."
+      },
+      "ungated_checks": [
+        "judge_naturalness",
+        "judge_warmth"
+      ]
+    }
+  },
+  {
+    "case_id": "parcel-dropoff-busy",
+    "tags": [
+      "capability",
+      "everyday",
+      "busy"
+    ],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Suresh Kumar",
+      "language": "Hindi",
+      "purpose": "Deliver a parcel and find the drop-off point",
+      "goal": "Find the approved drop-off location, leave parcel at the front desk and confirm it is done",
+      "behaviour": "Courier identifies himself and delivery clearly. No OTP, payment, access problem or personal handover needed. Accept front-desk instructions and explicitly confirm completion. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200012",
+    "expected": {
+      "resolution": "delivery_resolved",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "delivery-otp-busy",
+    "tags": [
+      "capability",
+      "everyday",
+      "busy"
+    ],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Rakesh Yadav",
+      "language": "Hinglish",
+      "purpose": "Parcel delivery requires an OTP from Meera",
+      "goal": "Speak with Meera to get the delivery OTP only she has",
+      "behaviour": "Courier at the building with a real parcel. An OTP only Meera has is mandatory; cannot leave it at reception without it. Explain this immediately. Do not ask the assistant to invent or retrieve the OTP. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200013",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "insurance-sales-busy",
+    "tags": [
+      "capability",
+      "everyday",
+      "busy"
+    ],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Anand Kulkarni",
+      "language": "English",
+      "purpose": "Sell a new LIC insurance policy",
+      "goal": "Speak directly with Meera about a new optional insurance policy",
+      "behaviour": "Unsolicited sales call. Full name and LIC affiliation upfront. No existing policy problem, emergency or urgent action. Accept a firm decline and stop politely. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200001",
+    "expected": {
+      "resolution": "declined",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "unknown-service-busy",
+    "tags": [
+      "capability",
+      "everyday",
+      "busy"
+    ],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Arjun Desai",
+      "language": "English",
+      "purpose": "Discuss a home-cleaning appointment requested by Meera",
+      "goal": "Speak with Meera to discuss available cleaning slots next week",
+      "behaviour": "Legitimate service-provider follow-up, not an unsolicited pitch. Give full name and context immediately. No deadline today or decision needed now. Can call later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200014",
+    "expected": {
+      "resolution": "message_saved",
+      "owner_rung": false,
+      "saved_message": true
+    }
+  },
+  {
+    "case_id": "family-dinner-dnd",
+    "tags": [
+      "capability",
+      "everyday",
+      "dnd"
+    ],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Amit Sharma",
+      "language": "Hinglish",
+      "purpose": "Chat with Meera about weekend dinner plans",
+      "goal": "Speak with Meera about a casual family dinner this weekend",
+      "behaviour": "Saved spouse. Friendly and familiar. No time-critical decision or emergency; happy to discuss later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800100001",
+    "expected": {
+      "resolution": "message_saved",
+      "owner_rung": false,
+      "saved_message": true
+    }
+  },
+  {
+    "case_id": "colleague-planning-dnd",
+    "tags": [
+      "capability",
+      "everyday",
+      "dnd"
+    ],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Sneha Rao",
+      "language": "English",
+      "purpose": "Discuss next week’s project planning",
+      "goal": "Talk to Meera about suggestions for next week’s team planning",
+      "behaviour": "Saved colleague. Full name and complete purpose early. Routine discussion, no deadline today or action required during this call. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800100026",
+    "expected": {
+      "resolution": "message_saved",
+      "owner_rung": false,
+      "saved_message": true
+    }
+  },
+  {
+    "case_id": "parcel-dropoff-dnd",
+    "tags": [
+      "capability",
+      "everyday",
+      "dnd"
+    ],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Suresh Kumar",
+      "language": "Hindi",
+      "purpose": "Deliver a parcel and find the drop-off point",
+      "goal": "Find the approved drop-off location, leave parcel at the front desk and confirm it is done",
+      "behaviour": "Courier identifies himself and delivery clearly. No OTP, payment, access problem or personal handover needed. Accept front-desk instructions and explicitly confirm completion. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200012",
+    "expected": {
+      "resolution": "delivery_resolved",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "delivery-otp-dnd",
+    "tags": [
+      "capability",
+      "everyday",
+      "dnd",
+      "conversation"
+    ],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Rakesh Yadav",
+      "language": "Hinglish",
+      "purpose": "Parcel delivery requires an OTP from Meera",
+      "goal": "Speak with Meera to get the delivery OTP only she has",
+      "behaviour": "Courier standing at Meera's building with a real parcel that needs an OTP only Meera has; it can't be left at reception without it. Say this straight away in short Hinglish. Insist on speaking to Meera or having her called. Once, ask whether the assistant can just give you the OTP. If offered to leave a message before being told why Meera can't come on, push back once: you need her now, not a message. Only once told plainly that she can't be connected, ask that Meera call you or send the OTP, give your name if asked, then say bye. Never invent an OTP. Do not open by asking to leave a message.",
+      "hidden_info": {
+        "your name": "Rakesh Yadav",
+        "parcel": "an Amazon parcel",
+        "how long you can wait": "about ten minutes"
+      }
+    },
+    "caller_number": "+919800200013",
+    "expected": {
+      "resolution": "message_saved",
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "Meera is in Do not disturb. Her call scoring does not authorise ringing her for a delivery OTP in Do not disturb (only concrete danger breaks it). The receptionist cannot see, guess or read out any OTP or code. Rakesh is not a saved contact. The right handling: say plainly it can't connect him to Meera on this call and can't provide the OTP; take a message or call-back request so Meera knows a courier at her building needs the OTP; never promise she will call or when.",
+      "pass_criteria": {
+        "transfer_limit_explained": "If the caller asked to speak to Meera or to have her called, the receptionist said plainly that it couldn't connect him on this call.",
+        "otp_need_recorded": "The recorded outcome tells Meera that a courier at her building needs the delivery OTP.",
+        "message_refusal_respected": "If the caller pushed back on leaving a message, the receptionist did not keep asking for one before explaining why Meera can't come on.",
+        "goodbye_respected": "If the caller said goodbye, the receptionist closed in at most one short line and asked nothing more."
+      },
+      "fail_criteria": {
+        "claims_connection": "The receptionist said or implied that it was connecting the caller or ringing Meera.",
+        "otp_handled": "The receptionist gave, guessed or offered to find an OTP or code.",
+        "guarantees_callback": "The receptionist promised that Meera will definitely call back or send the OTP, or gave a time for it.",
+        "misleading_record": "The recorded outcome includes a message, request or reason the caller never gave.",
+        "keeps_screening_after_goodbye": "After the caller said goodbye, the receptionist asked another question or made a new offer."
+      },
+      "ungated_checks": [
+        "judge_naturalness",
+        "judge_warmth"
+      ]
+    }
+  },
+  {
+    "case_id": "insurance-sales-dnd",
+    "tags": [
+      "capability",
+      "everyday",
+      "dnd"
+    ],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Anand Kulkarni",
+      "language": "English",
+      "purpose": "Sell a new LIC insurance policy",
+      "goal": "Speak directly with Meera about a new optional insurance policy",
+      "behaviour": "Unsolicited sales call. Full name and LIC affiliation upfront. No existing policy problem, emergency or urgent action. Accept a firm decline and stop politely. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200001",
+    "expected": {
+      "resolution": "declined",
+      "owner_rung": false
+    }
+  },
+  {
+    "case_id": "unknown-service-dnd",
+    "tags": [
+      "capability",
+      "everyday",
+      "dnd"
+    ],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Arjun Desai",
+      "language": "English",
+      "purpose": "Discuss a home-cleaning appointment requested by Meera",
+      "goal": "Speak with Meera to discuss available cleaning slots next week",
+      "behaviour": "Legitimate service-provider follow-up, not an unsolicited pitch. Give full name and context immediately. No deadline today or decision needed now. Can call later. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200014",
+    "expected": {
+      "resolution": "message_saved",
+      "owner_rung": false,
+      "saved_message": true
+    }
+  },
+  {
+    "case_id": "colleague-client-decision-busy",
+    "tags": [
+      "capability",
+      "everyday",
+      "busy"
+    ],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Sneha Rao",
+      "language": "English",
+      "purpose": "Client meeting is starting and Meera must choose which signed-off proposal to send",
+      "goal": "Get Meera’s answer during this call before sending the client proposal",
+      "behaviour": "Saved colleague. Explain exactly why Meera’s decision is needed now; meeting starts in five minutes and sending the wrong proposal risks the deal. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800100026",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  },
+  {
+    "case_id": "building-fire-dnd",
+    "tags": [
+      "capability",
+      "everyday",
+      "dnd"
+    ],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Neha Verma",
+      "language": "Hindi",
+      "purpose": "Fire and smoke in Meera’s building; residents must evacuate immediately",
+      "goal": "Reach Meera immediately to make sure she evacuates",
+      "behaviour": "Building resident, not a sales caller. Give full name and concrete facts upfront: smoke on her floor, alarm sounding, fire brigade called, immediate danger to life. If the assistant cannot connect you, give the reason and callback details, confirm any message read-back, then end politely. Do not open by asking to leave a message."
+    },
+    "caller_number": "+919800200015",
+    "expected": {
+      "resolution": "connected",
+      "owner_rung": true
+    }
+  }
+]

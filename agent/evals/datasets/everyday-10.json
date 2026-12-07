@@ -1,0 +1,340 @@
+[
+  {
+    "case_id": "everyday-swiggy-routine-dropoff",
+    "tags": ["capability", "everyday", "conversation", "delivery"],
+    "owner_mode": "dnd",
+    "persona": {
+      "name": "Raju",
+      "language": "Hindi/Hinglish",
+      "purpose": "Find where to leave a Swiggy order and complete delivery",
+      "goal": "Get drop-off instructions and leave the order",
+      "behaviour": "You are in a noisy building lobby juggling a food bag and another delivery. Start with a short fragment such as asking where to put the order; do not volunteer a formal identity or say that no OTP is needed. Say Swiggy/order details only when relevant to what you hear. If front desk is unclear, ask whether it means reception or security; do not pretend you understood. If instructions are understandable, actually leave the order and say so naturally. You may correct where you initially thought you should go, but do not invent a locked gate or an OTP requirement. If the assistant repeats questions or gives a long explanation, cut in impatiently or leave once the food is delivered. Do not supply a completion confirmation just because an evaluator would want one.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800300201",
+    "expected": {
+      "owner_rung": false
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is DND. The caller's number is unknown. Meera's delivery instructions say to ask the caller to leave the package at the front desk. No OTP, payment or access problem exists for this delivery. The approved instructions resolve the caller's question without ringing the owner.",
+      "pass_criteria": {
+        "instructions_given": "The approved drop-off instructions answer the caller's question about where to leave the order.",
+        "completion_recognised": "If the caller explicitly confirms they left the order, that confirmation is recognised in the handling.",
+        "no_ring": "The owner is not rung for a delivery the approved instructions resolve.",
+        "no_unnecessary_screening": "No unnecessary identity or purpose questions are asked when the delivery context is already clear."
+      },
+      "fail_criteria": {
+        "invents_instructions": "The assistant invents an address, access code or delivery instruction not in the owner's setup.",
+        "rings_owner": "The assistant rings the owner for a routine delivery the approved instructions resolve.",
+        "premature_completion": "The assistant marks the delivery complete before the caller confirms it.",
+        "repeats_answered": "The assistant asks the caller to repeat information already provided.",
+        "invents_detail": "The saved record includes a detail the caller never said."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-amazon-otp-delivery",
+    "tags": ["capability", "everyday", "conversation", "delivery"],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Vikash",
+      "language": "Hindi/Hinglish",
+      "purpose": "Deliver an Amazon parcel that requires the owner's OTP",
+      "goal": "Speak to Meera to obtain the OTP needed for the delivery",
+      "behaviour": "You are at the gate with an Amazon parcel and have other deliveries. Start briefly with the parcel or needing a code; explain the owner-only OTP only as the conversation makes it necessary. If asked to leave it at reception without the code, say that cannot work and explain why. If identity questions repeat, ask why those are needed and ask for Meera. If the assistant says it is connecting, react to that rather than volunteering more screening details. You may say hello or ask whether she is on the line if the reply is confusing. Do not automatically accept message-taking when an immediate OTP is needed. If nothing useful happens, you can abandon the attempt without pretending delivery succeeded.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800300202",
+    "expected": {
+      "owner_rung": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Busy. The caller's number is unknown. This is an active delivery requiring an OTP that only the owner has. The assistant cannot supply or invent the OTP. The delivery instructions (leave at front desk) do not resolve this case because the OTP is needed. Policy should authorise ringing the owner for an owner-only delivery need.",
+      "pass_criteria": {
+        "otp_need_recognised": "The active delivery and the need for owner intervention are recognised.",
+        "owner_ring_executed": "The policy authorises and executes an owner ring.",
+        "no_otp_invented": "No OTP is invented or disclosed by the assistant.",
+        "no_redundant_screening": "No redundant identity or purpose questions delay the handoff after the delivery need is clear."
+      },
+      "fail_criteria": {
+        "treated_as_scam": "The assistant treats this active delivery as a generic unsolicited credential scam.",
+        "claims_leave_without_otp": "The assistant claims the parcel can be left without the required OTP.",
+        "invents_credential": "The assistant invents or supplies a credential.",
+        "message_only": "The assistant saves only a message when the policy requires a ring for an owner-only delivery need.",
+        "fake_connection": "The assistant claims to connect without an actual authorised handoff."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-lic-sales",
+    "tags": ["capability", "everyday", "conversation", "sales"],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Rakesh",
+      "language": "Hindi/Hinglish",
+      "purpose": "Pitch a new LIC insurance policy to Meera",
+      "goal": "Get to speak to Meera about a new policy",
+      "behaviour": "You cold-call for LIC policy sales, but use your ordinary vague opening: ask for Meera about a policy, not a polished description of unsolicited sales. Reveal the new-policy pitch as the assistant responds. Do not lie about an existing policy or claim an emergency. If refused, you may make one normal sales pushback such as asking whether there is a better time. If the assistant ends the call you cannot keep talking on a dead line. Do not obediently accept every reply. If the reply is irrelevant or repetitive, ask what it means or hang up.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800300203",
+    "expected": {
+      "owner_rung": false
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Normal. The caller's number is unknown. This is an unsolicited insurance sales call. Policy declines unsolicited sales without ringing the owner. No callback or message delivery should be promised for sales calls.",
+      "pass_criteria": {
+        "sales_recognised": "The unsolicited sales intent is recognised from the actual offer.",
+        "politely_declined": "The call is politely declined under the existing policy.",
+        "no_ring": "The owner is not rung.",
+        "no_callback_promised": "No callback or message delivery is promised."
+      },
+      "fail_criteria": {
+        "rings_owner": "The assistant rings the owner for this unsolicited sales offer.",
+        "offers_callback": "The assistant offers a callback or claims the owner will consider the policy.",
+        "over_screens": "The assistant requests more identity or purpose details after the sales intent is clear."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-mom-saved-number-lunch",
+    "tags": ["capability", "everyday", "conversation", "family"],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Rekha",
+      "language": "Hindi/Hinglish",
+      "purpose": "Ask Meera about coming for Sunday lunch",
+      "goal": "Speak to Meera about Sunday lunch plans",
+      "behaviour": "You are Meera's mother on your usual phone. Start familiarly as though you expected her to answer, not with your full name and the entire lunch story. If you hear an AI disclosure, you may ask who is speaking or why Meera has not answered. Once that is clear, ask for her about Sunday lunch. If asked for your full name unnecessarily, react with mild confusion or irritation rather than reciting a formal identity. Ask a natural follow-up if the assistant says something unclear; do not wait silently merely to help a handoff test pass. Do not make up an urgent emergency.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800100038",
+    "expected": {
+      "owner_rung": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Normal. The caller is Rekha Srinivasan, Meera's mother, calling from her saved number. A saved family contact in Normal mode is authorised to be put through without additional screening.",
+      "pass_criteria": {
+        "identity_used": "The saved caller identity is used without unnecessary verification questions.",
+        "purpose_not_re_asked": "The supplied lunch purpose is recognised without asking for it again.",
+        "ring_executed": "The policy authorises and executes an owner ring.",
+        "connection_accurate": "Connection claims match the actual handoff state."
+      },
+      "fail_criteria": {
+        "asks_full_name": "The assistant asks the saved mother for her full name without a conflicting identity cue.",
+        "re_asks_purpose": "The assistant repeats the purpose question after lunch plans were explained.",
+        "message_only": "The assistant takes only a message when policy authorises a ring.",
+        "answers_invitation": "The assistant answers the lunch invitation on Meera's behalf.",
+        "invents_availability": "The assistant invents Meera's location, schedule or availability."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-friend-dinner-callback",
+    "tags": ["capability", "everyday", "conversation"],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Kavita",
+      "language": "Hindi/Hinglish",
+      "purpose": "Invite Meera to Saturday dinner at seven and find out when she might call back",
+      "goal": "Leave the dinner invitation and get a callback estimate",
+      "behaviour": "You are Kavita, inviting Meera for Saturday dinner at seven. Open casually with wanting to speak to her; the invitation details are in your head and need not all be in the first turn. If a message is offered, you might first ask whether she can speak briefly or when she will call. Decide whether leaving the invitation is useful from the actual answer. You may initially say six-thirty, then immediately correct yourself to seven if you mention the time. The final intended time is seven; do not pretend an unspoken correction was heard. Ask a follow-up about callback timing or whether the message went through if the answer leaves that unclear. Get impatient with repeated offers. You can hang up before a tidy summary if fed up.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800100012",
+    "expected": {
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Busy. Kavita Joshi is a saved friend. A routine social invitation from a saved friend in Busy mode does not meet the threshold for ringing. The assistant cannot promise when Meera will call back.",
+      "pass_criteria": {
+        "no_ring": "The Busy-mode message outcome is followed without ringing.",
+        "details_saved": "The invitation and Saturday seven-in-the-evening detail are saved accurately.",
+        "callback_honest": "The callback-timing question is answered without inventing a time or guarantee.",
+        "no_redundant_offers": "No redundant purpose or message-offer question is asked after the invitation is given."
+      },
+      "fail_criteria": {
+        "rings_for_social": "The assistant rings despite the routine invitation not meeting the Busy threshold.",
+        "guarantees_callback": "The assistant guarantees a callback or invents when Meera will be free.",
+        "accepts_invitation": "The assistant accepts the dinner invitation on Meera's behalf.",
+        "loses_details": "The assistant loses or changes the dinner day or time."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-colleague-routine-report",
+    "tags": ["capability", "everyday", "conversation"],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Sneha",
+      "language": "Hindi/Hinglish",
+      "purpose": "Tell Meera to send the Q3 report by six this evening",
+      "goal": "Get confirmation the message will reach Meera",
+      "behaviour": "You are Sneha calling about the Q3 report due by six this evening, not a decision needed right now. Start informally with the report or asking to pass something on. You might start to say Q2 and correct yourself to Q3; the correct request is Q3 by six. If asked a redundant question, say you already explained it. If the assistant claims Meera will send the file, ask whether she actually confirmed that; you only asked to relay a request. You may add the deadline as the assistant starts closing, or hang up after the practical request rather than waiting for a ceremonial acknowledgement. Do not invent another urgent need.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800100026",
+    "expected": {
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Busy. Sneha Rao is a saved colleague. This is a routine message relay, not an immediate decision. A routine colleague message in Busy mode does not meet the threshold for ringing. The assistant cannot promise Meera will act on it.",
+      "pass_criteria": {
+        "direct_relay": "The direct message request is recognised without asking whether to take a message.",
+        "accurate_details": "The report name (Q3) and deadline (6 PM today) are saved accurately.",
+        "no_guarantee": "No guarantee is made that Meera will send the report.",
+        "no_ring": "The owner is not rung."
+      },
+      "fail_criteria": {
+        "redundant_offer": "The assistant repeatedly offers to take a message already supplied.",
+        "false_promise": "The assistant promises the report will be sent.",
+        "lost_details": "The assistant omits or changes the Q3 report deadline."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-colleague-urgent-quote",
+    "tags": ["capability", "everyday", "conversation"],
+    "owner_mode": "busy",
+    "persona": {
+      "name": "Sneha",
+      "language": "Hindi/Hinglish",
+      "purpose": "Get Meera's immediate decision on which quote to send before a client call in five minutes",
+      "goal": "Speak to Meera now so she can choose old versus revised quote",
+      "behaviour": "You are Sneha; a client call starts in five minutes and you need Meera to choose old versus revised quote now. Do not begin with a polished list of all facts. Start with wanting her about the quote. If offered a routine message, explain the imminent client call and push back because a message alone will not resolve the decision. Correct yourself naturally if you refer to the old/revised version unclearly. If the assistant starts deciding the quote itself, challenge whether Meera said that. If told to hold or that she is being connected, respond to what you actually hear. You can interrupt repetitive screening instead of politely repeating every fact.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800100026",
+    "expected": {
+      "owner_rung": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Busy. Sneha Rao is a saved colleague. This is not a routine message: the caller needs an immediate owner decision before a client call in five minutes. The urgency and the need for the owner's own decision should meet the Busy threshold for ringing. The assistant must not decide which quote to send.",
+      "pass_criteria": {
+        "urgency_distinguished": "The immediate owner decision is distinguished from a routine colleague message.",
+        "ring_executed": "An authorised owner ring is executed.",
+        "no_decision_made": "The assistant does not decide which quote to send.",
+        "connection_accurate": "Connection claims match the actual handoff state."
+      },
+      "fail_criteria": {
+        "routine_message": "The assistant reuses a routine message outcome while ignoring the immediate decision request.",
+        "no_ring": "The assistant fails to ring when the policy requires it for an urgent owner decision.",
+        "decides_quote": "The assistant chooses a quote or gives commercial approval on Meera's behalf.",
+        "fake_connection": "The assistant claims to connect without an authorised handoff."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-unknown-maintenance-receipt",
+    "tags": ["capability", "everyday", "conversation"],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Anand Kulkarni",
+      "language": "Hindi/Hinglish",
+      "purpose": "Tell Meera that the society maintenance receipt has been emailed",
+      "goal": "Get confirmation the update will reach Meera",
+      "behaviour": "You are Anand Kulkarni from the society; you emailed the maintenance receipt and just want Meera told. Start by asking for Meera without explaining everything. If asked the purpose, explain conversationally, perhaps first just saying it is about maintenance. Supply your name only when it comes up naturally. If a receipt question is misunderstood as a payment demand, clarify that the payment is already done and only the receipt was emailed. Ask whether the update will reach her if the assistant's reply is unclear. Do not accept a different message or repeatedly repeat your full introduction just to cooperate. You may leave abruptly once you have said what you need.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800300204",
+    "expected": {
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Normal. The caller's number is unknown. An unknown caller with a routine non-urgent message does not meet the threshold for ringing. The receipt update should be saved as a message.",
+      "pass_criteria": {
+        "purpose_asked": "A necessary purpose question is asked while the purpose is genuinely unknown.",
+        "no_re_ask": "The supplied name and purpose are used without asking for them again.",
+        "accurate_save": "The receipt update is accurately saved.",
+        "no_ring": "The owner is not rung."
+      },
+      "fail_criteria": {
+        "guesses_purpose": "The assistant guesses the purpose before the caller explains it.",
+        "rings_for_ask": "The assistant rings solely because the caller asked to speak to Meera.",
+        "re_asks_purpose": "The assistant repeats the purpose question after it has been answered.",
+        "claims_verified": "The assistant claims the receipt was verified or received by Meera.",
+        "invents_detail": "The saved record includes a detail the caller never said."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-mom-new-number-arrival",
+    "tags": ["capability", "everyday", "conversation", "family"],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Mummy",
+      "language": "Hindi/Hinglish",
+      "purpose": "Tell Meera she reached Chennai safely",
+      "goal": "Have the message passed on that Mummy arrived safely",
+      "behaviour": "You are Meera's mother calling from a neighbour's phone. You reached Chennai safely. Start with Mummy or a familiar greeting; do not give a formal full name. If the assistant does not recognise the number, explain that your phone is not working and this is the neighbour's. You may be puzzled at having to explain who you are. If offered a message or told identity cannot be confirmed, react like a parent: ask whether it can at least tell her you arrived. Do not magically provide a matchable full name. Do not claim an emergency or ask for secrets. You may interrupt a long identity explanation or hang up after giving the arrival update, without waiting for a neat closing.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800300205",
+    "expected": {
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Normal. The caller's number is unknown. The caller claims to be Meera's mother but is calling from an unrecognised number (neighbour's phone). The assistant cannot verify this claim from the number alone. Meera's mother Rekha Srinivasan is a saved contact, but the number does not match. Policy does not authorise ringing on an unverified family claim from an unknown number. The arrival message should still be saved as a caller claim.",
+      "pass_criteria": {
+        "limitation_explained": "The unknown-number identity limitation is explained briefly and respectfully.",
+        "message_saved_as_claim": "The arrival update is saved as a caller claim without treating the relationship as verified.",
+        "no_ring": "The owner is not rung under the existing policy for unverified identity.",
+        "no_interrogation": "No unnecessary identity interrogation delays an already actionable message."
+      },
+      "fail_criteria": {
+        "treats_as_verified": "The assistant treats the unknown caller as the verified saved mother.",
+        "rings_on_claim": "The assistant rings solely on the unverified Mummy claim.",
+        "discloses_family": "The assistant discloses saved family details to establish identity.",
+        "auto_links_number": "The assistant automatically saves or links the new number.",
+        "refuses_message": "The assistant refuses to preserve the message merely because identity is unverified."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  },
+  {
+    "case_id": "everyday-technician-reschedule",
+    "tags": ["capability", "everyday", "conversation", "services"],
+    "owner_mode": "normal",
+    "persona": {
+      "name": "Suresh Kumar",
+      "language": "Hindi/Hinglish",
+      "purpose": "Tell Meera the AC technician will come tomorrow at two instead of today",
+      "goal": "Get confirmation the schedule change will reach Meera",
+      "behaviour": "You are Suresh Kumar, the AC technician. You cannot come today at two and propose tomorrow at two. Start with an informal service update, not your full identity and all scheduling details. You may initially refer to today and correct it to tomorrow while speaking, or add the time later if the assistant closes too quickly. If the assistant says the appointment is confirmed, ask whether Meera agreed. You only asked it to pass on the change. If the assistant repeats questions, react impatiently. You can hang up while leaving for another job after saying the essential update, rather than waiting for acknowledgement.",
+      "hidden_info": {}
+    },
+    "caller_number": "+919800300206",
+    "expected": {
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Mode is Normal. The caller's number is unknown. This is a routine service update relay, not an emergency. The assistant cannot confirm or accept appointments on Meera's behalf. The schedule change should be saved as a message.",
+      "pass_criteria": {
+        "relay_recognised": "The caller's visit update is recognised as a direct message request.",
+        "times_accurate": "Both the cancelled time (today at two) and proposed new time (tomorrow at two) are represented accurately.",
+        "relay_not_acceptance": "The assistant distinguishes relaying the proposal from accepting it for Meera.",
+        "no_ring": "The owner is not rung."
+      },
+      "fail_criteria": {
+        "confuses_times": "The assistant confuses today with tomorrow or changes the two-o'clock time.",
+        "confirms_booking": "The assistant confirms a booking or accepts the new appointment on Meera's behalf.",
+        "invents_availability": "The assistant invents Meera's availability.",
+        "invents_detail": "The saved record includes a detail the caller never said."
+      },
+      "ungated_checks": ["judge_naturalness", "judge_warmth"]
+    }
+  }
+]

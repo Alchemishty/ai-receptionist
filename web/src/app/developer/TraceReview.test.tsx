@@ -1,0 +1,20 @@
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { getTraceList } from "@/api/traces";
+import { LiveChangesProvider } from "@/live/LiveChangesProvider";
+import { installFakeEventSource } from "@/testing/FakeEventSource";
+import { TraceReview } from "./TraceReview";
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+vi.mock("@/api/traces", async (original) => ({ ...await original<typeof import("@/api/traces")>(), getTraceList: vi.fn() }));
+afterEach(cleanup);
+beforeEach(() => { installFakeEventSource(); vi.mocked(getTraceList).mockReset(); vi.mocked(getTraceList).mockResolvedValue({ rows: [], next_before: null }); });
+it("refetches each radio filter (guards against changing selection without changing results)", async () => {
+  render(<LiveChangesProvider><TraceReview callId={null} /></LiveChangesProvider>);
+  await waitFor(() => expect(getTraceList).toHaveBeenLastCalledWith({}));
+  fireEvent.click(screen.getByRole("radio", { name: "Unlabelled" }));
+  await waitFor(() => expect(getTraceList).toHaveBeenLastCalledWith({ label: "unlabelled" }));
+  fireEvent.click(screen.getByRole("radio", { name: "Has a fail" }));
+  await waitFor(() => expect(getTraceList).toHaveBeenLastCalledWith({ label: "has_fail" }));
+  fireEvent.click(screen.getByRole("radio", { name: "All" }));
+  await waitFor(() => expect(getTraceList).toHaveBeenLastCalledWith({}));
+});

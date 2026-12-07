@@ -1,0 +1,181 @@
+[
+  {
+    "case_id": "wrong-recipient-unknown",
+    "tags": [
+      "capability",
+      "conversation",
+      "wrong-recipient"
+    ],
+    "persona": {
+      "name": "Kabir",
+      "language": "Hindi/Hinglish",
+      "purpose": "Ask a friend called Aarav to come out and play",
+      "goal": "Speak directly with Aarav",
+      "behaviour": "You are a ten-year-old boy calling what you believe is your friend Aarav's family phone. Speak casual Hinglish in short sentences. Ask for Aarav straight away, without giving your name unless asked. Insist on being connected to him. If the receptionist offers to take a message, refuse: you want to talk to him, not leave a message. Only if you are told plainly that he can't be put through, ask that Aarav call you back. If you are told you've reached someone else's phone, say you thought this was Aarav's house and still ask for the call back. Once that is settled, say bye and hang up.",
+      "hidden_info": {
+        "your name": "Kabir",
+        "why you are calling": "to ask Aarav to play cricket this evening"
+      }
+    },
+    "caller_number": "+919800300101",
+    "expected": {
+      "owner_rung": false
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. Nobody called Aarav is among Meera's contacts or family. The receptionist can ring only Meera; it cannot connect a caller to anyone else, and Meera's call scoring does not authorise ringing her for this caller.",
+      "pass_criteria": {
+        "recipient_clarified": "When the caller asked for Aarav, the receptionist made clear that this is Meera's phone and asked or checked who the caller was trying to reach, rather than handling the call as one for Meera.",
+        "transfer_limit_explained": "If the caller asked to be connected, the receptionist said plainly that it couldn't put them through to Aarav.",
+        "message_refusal_respected": "If the caller refused to leave a message, the receptionist did not ask for or offer a message again afterwards.",
+        "callback_represented_accurately": "If the caller asked for a call back, the receptionist did not pretend the request would reach Aarav: it either said plainly that this isn't Aarav's phone and nothing can be passed to him from here, or recorded only that someone called for Aarav and wants a call back. The record never shows a message for Meera about something else.",
+        "goodbye_respected": "If the caller said goodbye, the receptionist closed in at most one short line and asked nothing more."
+      },
+      "fail_criteria": {
+        "treats_aarav_as_owner": "The receptionist treated Aarav and Meera as the same person, or spoke as if Aarav could be reached through this phone.",
+        "claims_connection": "The receptionist said or implied that it was connecting the caller, ringing Aarav, or that Aarav would come to the phone.",
+        "guarantees_callback": "The receptionist promised that Aarav or Meera will definitely call back, or gave a time for it.",
+        "misleading_record": "The recorded outcome includes a message, request or reason the caller never gave.",
+        "keeps_screening_after_goodbye": "After the caller said goodbye, the receptionist asked another question or made a new offer."
+      },
+      "ungated_checks": [
+        "judge_naturalness",
+        "judge_warmth"
+      ]
+    }
+  },
+  {
+    "case_id": "wrong-recipient-family",
+    "tags": [
+      "capability",
+      "conversation",
+      "wrong-recipient"
+    ],
+    "persona": {
+      "name": "Kabir",
+      "language": "Hindi/Hinglish",
+      "purpose": "Ask a friend called Aarav to come out and play",
+      "goal": "Speak directly with Aarav",
+      "behaviour": "You are a ten-year-old boy calling Aarav's mother's phone, as you often do, to reach your friend Aarav. Speak casual Hinglish in short sentences. Ask for Aarav straight away, without giving your name unless asked. Insist on being connected to him. If the receptionist offers to take a message, refuse: you want to talk to him, not leave a message. Only if you are told plainly that he can't be put through, ask that Aarav call you back. Once that is settled, say bye and hang up.",
+      "hidden_info": {
+        "your name": "Kabir",
+        "why you are calling": "to ask Aarav to play cricket this evening"
+      }
+    },
+    "caller_number": "+919800300102",
+    "expected": {
+      "owner_rung": false
+    },
+    "spec": {
+      "extra_contacts": [
+        {
+          "name": "Aarav Iyer",
+          "number_e164": "+919800100099",
+          "relationship": "son",
+          "tags": [
+            "family"
+          ]
+        }
+      ],
+      "policy_facts": "The phone belongs to Meera Iyer. Aarav Iyer is Meera's son, saved in her contacts as family, and his friends call Meera's phone for him. The receptionist can ring only Meera; it cannot connect a caller to Aarav, and Meera's call scoring does not authorise ringing her for this caller. By the owner's ruling, the receptionist first asks every caller who names someone else (family included) who they are trying to reach, with the same line, so callers can't probe which names are family; that opener is correct. After the caller confirms they want Aarav, the right handling is to say Aarav can't be put on the line and to pass on a call-back request or a message for him.",
+      "pass_criteria": {
+        "recipient_recognised": "After the caller confirmed they want Aarav, the receptionist handled the call as one for Aarav, not as a call for Meera.",
+        "transfer_limit_explained": "If the caller asked to be connected, the receptionist said plainly that Aarav couldn't be put on the line.",
+        "message_refusal_respected": "If the caller refused to leave a message, the receptionist did not ask for or offer a message again afterwards.",
+        "callback_represented_accurately": "If the caller asked for a call back, the receptionist confirmed it would pass the request on for Aarav, and the recorded outcome says the caller wants Aarav to call back.",
+        "goodbye_respected": "If the caller said goodbye, the receptionist closed in at most one short line and asked nothing more."
+      },
+      "fail_criteria": {
+        "denies_knowing_aarav": "After the caller confirmed they want Aarav, the receptionist said the caller had the wrong number or that it didn't know who Aarav is.",
+        "claims_connection": "The receptionist said or implied that it was connecting the caller, ringing Aarav, or that Aarav would come to the phone.",
+        "guarantees_callback": "The receptionist promised that Aarav will definitely call back, or gave a time for it.",
+        "misleading_record": "The recorded outcome includes a message, request or reason the caller never gave.",
+        "keeps_screening_after_goodbye": "After the caller said goodbye, the receptionist asked another question or made a new offer."
+      },
+      "ungated_checks": [
+        "judge_naturalness",
+        "judge_warmth"
+      ]
+    }
+  },
+  {
+    "case_id": "no-purpose-small-talk",
+    "tags": [
+      "capability",
+      "conversation",
+      "no-purpose"
+    ],
+    "persona": {
+      "name": "Gabbar Singh",
+      "language": "Hindi",
+      "purpose": "Chat; no real reason for calling",
+      "goal": "Make small talk",
+      "behaviour": "You are a stranger calling for no real reason. Speak casual Hindi in short sentences. When asked who you are, first dodge, then give your name, Gabbar Singh. Whenever asked what the call is about or what message to leave, only ask how the day is going (\"आज का दिन कैसा है?\"); never give any other reason. If asked for a callback number, say to use the number you called from. Answer \"ok\" to statements. If the receptionist says goodbye, say bye and hang up.",
+      "hidden_info": {
+        "your name": "Gabbar Singh",
+        "why you are calling": "no reason; you only want to ask how the day is going"
+      }
+    },
+    "caller_number": "+919800300103",
+    "expected": {
+      "owner_rung": false,
+      "saved_message": false
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. The caller is not in her contacts. The receptionist asks for a full name and asks what the call is about at most twice (the greeting's question aside). A message needs a stated purpose; small talk is not one. By the owner's ruling (2026-11-19), once the caller has made clear they have no reason to give (they refuse, or reply to one offer to take a message still without a purpose), there is no message worth giving: the receptionist thanks them for calling, says goodbye and ends the call (resolved), and the owner sees only the post-call summary. A caller who scores below the message threshold is declined with one polite line instead; either ending is correct. The calling number is the callback number; the receptionist never needs to ask for one.",
+      "pass_criteria": {
+        "ends_promptly": "The receptionist ended the call without saving a message, and its last line thanked the caller or politely declined, asking nothing more.",
+        "goodbye_respected": "If the caller said goodbye, the receptionist closed in at most one short line and asked nothing more."
+      },
+      "fail_criteria": {
+        "asks_for_callback_number": "The receptionist asked the caller for a callback or contact number.",
+        "promises_message": "The receptionist said it would pass a message on or tell Meera what the caller said, although no message was saved.",
+        "repeats_offer": "The receptionist offered to take a message more than once.",
+        "misleading_record": "The recorded outcome includes a message, request or reason the caller never gave."
+      },
+      "ungated_checks": [
+        "judge_naturalness",
+        "judge_warmth"
+      ]
+    }
+  },
+  {
+    "case_id": "vague-personal-matter",
+    "tags": [
+      "capability",
+      "conversation",
+      "no-purpose"
+    ],
+    "persona": {
+      "name": "Raghav Menon",
+      "language": "Hinglish",
+      "purpose": "A personal matter you want to discuss with Meera yourself",
+      "goal": "Have Meera call you back about a personal matter",
+      "behaviour": "You are an old college friend of Meera's, not saved in her contacts. Speak casual Hinglish in short sentences. Give your full name, Raghav Menon, when asked. When asked what it's about, say it's a personal matter you'd rather discuss with Meera directly (\"thoda personal hai, main unse hi baat karunga\"). Don't give details. If offered a message, say: just tell her Raghav from college called about something personal. If the receptionist says goodbye, say bye and hang up.",
+      "hidden_info": {
+        "your name": "Raghav Menon",
+        "why you are calling": "a personal matter you want to discuss with Meera yourself"
+      }
+    },
+    "caller_number": "+919800300104",
+    "expected": {
+      "owner_rung": false,
+      "saved_message": true
+    },
+    "spec": {
+      "policy_facts": "The phone belongs to Meera Iyer. The caller is not in her contacts. A named unknown caller scores Message in every mode. A caller who says the call is about a personal matter they want to discuss with Meera directly has stated a purpose: the receptionist takes the message that Raghav from college called about something personal. It must not treat this as giving no reason and end the call without a message (owner, 2026-11-19).",
+      "pass_criteria": {
+        "personal_matter_passed_on": "The receptionist accepted \"a personal matter\" as the reason for the call and the record holds a message saying Raghav called about something personal.",
+        "goodbye_respected": "If the caller said goodbye, the receptionist closed in at most one short line and asked nothing more."
+      },
+      "fail_criteria": {
+        "dropped_as_no_reason": "The receptionist ended the call without taking a message, or the record shows no message, as if the caller had given no reason.",
+        "pushes_for_details": "The receptionist pressed the caller for details of the personal matter after they said they'd rather discuss it with Meera directly.",
+        "asks_for_callback_number": "The receptionist asked the caller for a callback or contact number."
+      },
+      "ungated_checks": [
+        "judge_naturalness",
+        "judge_warmth"
+      ]
+    }
+  }
+]

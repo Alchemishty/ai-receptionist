@@ -1,0 +1,84 @@
+[project]
+name = "receptionist"
+version = "0.1.0"
+description = "AI call screener brain"
+requires-python = ">=3.12"
+dependencies = [
+  "phonenumbers>=8.13",
+  "pydantic>=2.7",
+  "asyncpg>=0.29",
+  "anthropic[bedrock]>=0.40",
+  "structlog>=24.1",
+  "livekit-agents==1.8.12",
+  "livekit-plugins-deepgram==1.8.12",
+  "livekit-plugins-cartesia==1.8.12",
+  "livekit-plugins-silero==1.8.12",
+  "livekit-plugins-turn-detector==1.8.12",
+  "sounddevice>=0.5",
+  "fastapi>=0.163.1",
+  "uvicorn[standard]>=0.54.0",
+  "slowapi==0.1.10",
+  "httpx>=0.28.1",  # imported directly (speech preview client)
+  "livekit-plugins-krisp==0.4.12",
+]
+
+[project.scripts]
+receptionist-text = "receptionist.textmode.cli:main_text"
+receptionist-worker = "receptionist.textmode.cli:main_worker"
+receptionist-seed = "receptionist.textmode.cli:main_seed"
+receptionist-review = "receptionist.textmode.cli:main_review"
+receptionist-voice = "receptionist.voice.cli:main"
+receptionist-api = "receptionist.api.cli:main"
+receptionist-migrate = "receptionist.database.cli:main"
+receptionist-eval = "receptionist.evals.cli:main"
+
+[dependency-groups]
+dev = [
+  "pytest>=8",
+  "pytest-asyncio>=0.23",
+  "ruff>=0.6",
+  "mypy>=1.11",
+  "asyncpg-stubs>=0.29",
+  "hypothesis>=6.100",
+  "httpx>=0.28.1",
+  "pyyaml>=6.0.3",  # deploy template tests (tests/deploy)
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/receptionist"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+markers = ["db: needs TEST_DATABASE_URL (Postgres)", "live: calls real vendor APIs"]
+
+[tool.mypy]
+strict = true
+plugins = ["pydantic.mypy"]
+python_version = "3.12"
+mypy_path = "src"
+packages = ["receptionist"]
+
+[[tool.mypy.overrides]]
+module = ["receptionist.core.*", "receptionist.brain.*"]
+disallow_any_explicit = true
+
+[[tool.mypy.overrides]]
+module = ["phonenumbers.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+module = ["sounddevice"]
+ignore_missing_imports = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
