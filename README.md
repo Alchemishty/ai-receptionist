@@ -63,30 +63,31 @@ These measurements came from the earlier browser deployment, before sparse extra
 
 The Screener was the largest measured model stage. Timers with the same starting point and overlapping stages should be read independently.
 
-### Browser replay with sparse extraction + Deepgram India
+### Golden browser replay with sparse extraction and Deepgram India
 
-We replayed the earlier browser fixtures in Chromium over LiveKit Cloud, with the updated API and voice worker running on a local Mac. Each fixture ran three times. A browser audio probe measured microphone and playback onset on the same clock, and server traces supplied the stage timings below. The earlier baseline ran on the Mumbai deployment, so these are measurements of two setups.
+We replayed five current and three earlier golden cases in Chromium over LiveKit Cloud. The API and voice worker ran on a local Mac with optional waiting fillers and opening acknowledgements disabled for this experiment. The AI disclosure still played once per call. The earlier browser baseline used a Mumbai worker and a different set of calls.
+
+**Four of eight calls reached their expected outcome.** The browser probe could match reply onset to seven of the eleven recorded caller turns. The times below include recovery prompts and incorrect replies.
 
 | Browser audio after caller speech ended | Median | Range |
 |---|---:|---:|
-| First pre-reply playback, including disclosure or filler (6 calls) | 1.35 s | 1.33–1.40 s |
-| Purpose question after the caller gave their name (3 calls) | 5.58 s | 5.49–5.78 s |
-| Delivery instructions began (1 of 3 delivery calls) | 6.72 s | One sample |
+| First audible AI speech, including disclosure | 3.67 s | 3.37–6.00 s |
+| First substantive reply or recovery prompt | 7.60 s | 3.67–10.15 s |
 
-Two of the three delivery calls played a message acknowledgement instead of giving drop-off instructions. The third began the delivery reply, and the capture ended before the full line was recorded. A separate extended capture verified the Gate 2 instructions, which began at **6.76 s**. The extended capture is outside the six-call summary.
+| Stage | Median | Range | Samples |
+|---|---:|---:|---:|
+| Estimated speech end → VAD notification | 257 ms | 256–257 ms | 10 |
+| Estimated speech end → final STT transcript | 222 ms | 178–322 ms | 10 |
+| Estimated speech end → turn committed | 502 ms | 501–3,004 ms | 10 |
+| Screener → accepted output | 2,410 ms | 1,779–2,882 ms | 7 |
+| Screening complete → reply dispatched | 3 ms | 1–3,509 ms | 10 |
+| Reply dispatch → substantive TTS request | 3,120 ms | 1–4,784 ms | 10 |
+| Responder request → first token, when used | 646 ms | 627–709 ms | 3 |
+| Responder request → first complete sentence, when used | 825 ms | 787–865 ms | 3 |
+| Cartesia request → first audio byte | 94 ms | 91–116 ms | 10 |
+| Reply TTS request → server playback callback | 101 ms | 93–122 ms | 10 |
 
-| Stage | Median | Range |
-|---|---:|---:|
-| Estimated speech end → VAD end notification | 256 ms | 256–257 ms |
-| Estimated speech end → final STT transcript | 231 ms | 209–280 ms |
-| Estimated speech end → turn committed | 502 ms | 501–502 ms |
-| Screener request → complete structured output | 1,915 ms | 1,723–2,428 ms |
-| Cartesia request → first audio byte | 92 ms | 81–141 ms |
-| TTS request → server playback callback | 98 ms | 87–158 ms |
-| Browser elapsed time minus server elapsed time | 388 ms | 340–429 ms |
-| Browser ↔ LiveKit round trip | 16 ms | 15–19 ms |
-
-The server traces recorded no Responder calls in these six runs. The interval between the first pre-reply audio and the substantive reply includes playback of the disclosure and acknowledgement. The browser–server difference subtracts two elapsed measurements with different speech-end detectors.
+The **3.12 s** dispatch-to-TTS interval includes the AI disclosure playing before the substantive reply on first turns. Screening was the largest measured model stage. VAD, final STT and turn commit share a start point, and the Responder and TTS measurements overlap larger intervals. The end-to-end timings come directly from browser audio rather than a sum of stage medians.
 
 ### What we tried
 
