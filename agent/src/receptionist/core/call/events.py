@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from enum import StrEnum
 
+from receptionist.core.call.turn_plan import TurnPlan
 from receptionist.core.identity.canonical import CanonicalClaim
 from receptionist.core.models import CallerFile, IdentityRecord
 
@@ -191,6 +192,7 @@ class ScreeningCompleted(_EventBase):
     turn_index: int
     claim: CanonicalClaim
     identity: IdentityRecord
+    plan: TurnPlan | None = None
 
 
 @dataclass(frozen=True)

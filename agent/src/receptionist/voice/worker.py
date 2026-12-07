@@ -38,7 +38,7 @@ from receptionist.voice.composition import (
     say_not_set_up,
 )
 
-AGENT_NAME = "receptionist"
+AGENT_NAME = "receptionist-one-model"
 CALLER_NUMBER_KEY = "caller_number"
 PERMIT_KEY = "permit_id"
 # Bounds on LiveKit operations off the speaking path (L83, L89): a hung connection or status

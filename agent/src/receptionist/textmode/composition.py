@@ -31,6 +31,7 @@ from receptionist.brain.jobs import JobHandler
 from receptionist.brain.learning import LearningService
 from receptionist.brain.notices import NoticeService
 from receptionist.brain.onboarding import demo_seed
+from receptionist.brain.one_model import OneModel
 from receptionist.brain.orgs import OrgService
 from receptionist.brain.ports.call_runtime import SpeechOutput
 from receptionist.brain.ports.directory import DirectorySource
@@ -86,7 +87,7 @@ DEFAULT_MODELS: Mapping[ModelRole, str] = {
     ModelRole.SIMULATED_CALLER: "claude-sonnet-5-5",
     ModelRole.EVAL_JUDGE: "claude-sonnet-5-5",
 }
-CONFIG_VERSION = "four-outcomes-1+responder-haiku-4-5"
+CONFIG_VERSION = "one-model-v1"
 DEFAULT_BEDROCK_MODELS: Mapping[ModelRole, str] = {
     ModelRole.RESPONDER: "in.anthropic.claude-haiku-4-5-20251001-v1:0",
 }
@@ -153,7 +154,7 @@ def call_limit_timeouts(environ: Mapping[str, str], environment: AppEnvironment)
     if not raw_limit:
         if environment is AppEnvironment.PUBLIC_DEMO:
             raise ValueError("MAX_CALL_SECONDS: required when APP_ENV=public_demo")
-        return TimeoutConfig()
+        return TimeoutConfig(play_waiting_fillers=False)
     limit = _positive_seconds("MAX_CALL_SECONDS", raw_limit)
     raw_goodbye = environ.get("CALL_LIMIT_GOODBYE_SECONDS", "").strip()
     goodbye = TimeoutConfig().call_limit_goodbye_seconds
@@ -164,7 +165,9 @@ def call_limit_timeouts(environ: Mapping[str, str], environment: AppEnvironment)
             "CALL_LIMIT_GOODBYE_SECONDS: must be positive and less than MAX_CALL_SECONDS,"
             f" got {goodbye:g} with a {limit:g} s limit"
         )
-    return TimeoutConfig(max_call_seconds=limit, call_limit_goodbye_seconds=goodbye)
+    return TimeoutConfig(
+        max_call_seconds=limit, call_limit_goodbye_seconds=goodbye, play_waiting_fillers=False
+    )
 
 
 def _positive_seconds(variable: str, raw: str) -> float:
@@ -420,7 +423,9 @@ async def build_text_runtime(
     deps = ActorDeps(
         context=ContextService(directory, stores.memory, settings.timeouts, tracer),
         responder=Responder(chat, tracer),
-        screener=Screener(chat, directory, settings.policy, settings.timeouts, tracer),
+        screener=Screener(
+            chat, directory, settings.policy, settings.timeouts, tracer, one_model=OneModel()
+        ),
         calls=stores.calls,
         jobs=stores.jobs,
         speech=speech or PrintSpeechOutput(output),

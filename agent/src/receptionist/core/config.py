@@ -79,6 +79,7 @@ class PolicyConfig:
 class TimeoutConfig:
     db_query_ms: int = 500
     db_background_write_ms: int = 5000
+    play_waiting_fillers: bool = True
     responder_filler_ms: int = 900
     responder_first_token_deadline_ms: int = 2500
     responder_stream_seconds: float = 8

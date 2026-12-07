@@ -12,6 +12,9 @@ import json
 from collections.abc import Sequence
 from dataclasses import replace
 
+import httpx
+from pydantic import ValidationError
+
 from receptionist.brain.directory import Directory
 from receptionist.brain.llm_schemas import (
     Adjudication,
@@ -19,6 +22,7 @@ from receptionist.brain.llm_schemas import (
     SparseClaimEdits,
     SparseClaimUpdate,
 )
+from receptionist.brain.one_model import OneModel
 from receptionist.brain.ports.directory import DirectorySnapshot
 from receptionist.brain.ports.models import (
     ChatModel,
@@ -87,12 +91,14 @@ class Screener:
         config: PolicyConfig,
         timeouts: TimeoutConfig,
         tracer: Tracer,
+        one_model: OneModel | None = None,
     ) -> None:
         self._model = model
         self._directory = directory
         self._config = config
         self._timeouts = timeouts
         self._tracer = tracer
+        self._one_model = one_model
 
     async def screen(
         self,
@@ -104,6 +110,23 @@ class Screener:
     ) -> ScreeningCompleted:
         """Screen one turn. `pending_confirmation` is the name a confirmation just asked
         about ("Sorry, was that Rohit?"), if one is pending (design §3.7)."""
+        if self._one_model is not None:
+            try:
+                async with self._tracer.span("screener.one_model"):
+                    plan, claims = await self._one_model.propose(
+                        transcript, caller_file, prior, self._timeouts.screener_call_seconds
+                    )
+            except httpx.TimeoutException as error:
+                raise ScreenerError(ScreenerStage.TIMEOUT, "turn model timed out") from error
+            except (httpx.HTTPError, KeyError, IndexError, TypeError, ValidationError) as error:
+                raise ScreenerError(ScreenerStage.INVALID_OUTPUT, "turn model failed") from error
+            snapshot = self._directory.current()
+            claim = canonicalise(claims, snapshot.names, snapshot.org_index, NameConfirmation.NONE)
+            verification = (
+                Verification.NUMBER_MATCH if caller_file.contact else Verification.ANONYMOUS
+            )
+            identity = IdentityRecord(IdentityStatus.NONE, verification, (), 0)
+            return ScreeningCompleted(turn_index, claim, identity, plan)
         latest = next((t for t in reversed(transcript) if t.speaker is Speaker.CALLER), None)
         spoken_digits = digits_from_speech(latest.text) if latest else None
         extracted = await self._extract(

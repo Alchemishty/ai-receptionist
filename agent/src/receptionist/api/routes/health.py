@@ -14,7 +14,7 @@ from receptionist.api.errors import ApiError
 from receptionist.api.schemas import HealthResponse, ReadyResponse, VoiceWorkerHealth
 
 router = APIRouter()
-VOICE_AGENT_NAME = "receptionist"
+VOICE_AGENT_NAME = "receptionist-one-model"
 WORKER_ALIVE_WINDOW = timedelta(seconds=45)  # three missed 15 s heartbeats
 
 

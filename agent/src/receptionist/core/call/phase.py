@@ -70,6 +70,7 @@ from receptionist.core.call.state import (
     next_ring_id,
 )
 from receptionist.core.call.timers import cancel_timer, clear_fired, is_current, start_timer
+from receptionist.core.call.turn_plan import TurnAction
 from receptionist.core.config import PolicyConfig, TimeoutConfig
 from receptionist.core.directive import Directive, Goal
 from receptionist.core.fixed_lines import (
@@ -99,7 +100,7 @@ from receptionist.core.models import (
     RuleAction,
     Verification,
 )
-from receptionist.core.policy import PolicyInput, decide
+from receptionist.core.policy import PolicyInput, decide, rules_for_call
 from receptionist.core.policy_input import EndCallAction, RingOwnerAction, SaveMessageAction
 from receptionist.core.risk import assess_risk
 from receptionist.core.rule_matching import resolve_rules
@@ -112,9 +113,16 @@ from receptionist.core.triage.grant import (
 )
 from receptionist.core.triage.mode import effective_mode
 from receptionist.core.triage.notices import EndFacts, call_notices
-from receptionist.core.triage.scoring import full_name
+from receptionist.core.triage.scoring import concrete_emergency, full_name
 from receptionist.core.triage.stage1 import is_high_risk
-from receptionist.core.triage.types import Importance, Need, Relationship, Route, SavedMessage
+from receptionist.core.triage.types import (
+    Importance,
+    MessageBrief,
+    Need,
+    Relationship,
+    Route,
+    SavedMessage,
+)
 
 FILLERS = frozenset(
     {
@@ -636,6 +644,8 @@ def _screen(out: PhaseOutput, turn_index: int, context: _Context) -> PhaseOutput
     heard = _heard_confirmation(phase)
     pending = heard.heard_spoken if heard is not None else None
     out = out.with_phase(phase).emit(RunScreener(turn_index, pending))
+    if not context.timeouts.play_waiting_fillers:
+        return out
     registry, ids, wait = start_timer(
         out.state.timers,
         out.state.ids,
@@ -765,7 +775,7 @@ def _on_screening(out: PhaseOutput, event: ScreeningCompleted, context: _Context
     acts = (phase.phase is Phase.SCREENING and event.turn_index >= phase.latest_turn_index) or (
         phase.phase is Phase.AFTER_HOLD and event.turn_index == phase.hold_turn
     )
-    if not acts:
+    if not acts or (event.plan is not None and out.state.floor.speaker is Speaker.CALLER):
         return out.with_phase(phase)  # recorded only (D5; frozen while holding)
     phase = replace(
         phase,
@@ -794,9 +804,136 @@ def _on_screening(out: PhaseOutput, event: ScreeningCompleted, context: _Context
     out = out.with_phase(phase)
     if phase.phase is Phase.AFTER_HOLD:
         return _decide_after_hold(out, event.turn_index, context)
+    if event.plan is not None:
+        return _apply_turn_plan(out, event, context)
     if _closes_wrap_up(phase, event):
         return _decide(out, event.turn_index, context, force_speak=True, acknowledged=True)
     return _decide(out, event.turn_index, context, force_speak=True)
+
+
+def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Context) -> PhaseOutput:
+    plan = event.plan
+    phase = out.phase
+    caller = phase.caller_file
+    assert plan is not None and caller is not None
+    policy_input = _policy_input(phase, context.at, False, context.config, False)
+    rules = rules_for_call(policy_input)
+    immediate_danger = concrete_emergency(event.claim)
+    action = plan.action
+    if rules.action is RuleAction.DECLINE:
+        action = TurnAction.DECLINE
+    elif rules.conflicts or rules.action is RuleAction.TAKE_MESSAGE:
+        action = TurnAction.SAVE_MESSAGE if plan.evidence else TurnAction.CONTINUE
+    elif (
+        rules.action is RuleAction.ALWAYS_RING
+        and not caller.is_degraded
+        and not policy_input.decline_hold_active
+    ):
+        action = TurnAction.RING
+    elif action is TurnAction.RING and (
+        rules.action is RuleAction.NEVER_RING
+        or caller.is_degraded
+        or (policy_input.decline_hold_active and not immediate_danger)
+        or (policy_input.mode is OwnerMode.DND and not immediate_danger)
+    ):
+        action = TurnAction.SAVE_MESSAGE if plan.evidence else TurnAction.CONTINUE
+    if action is TurnAction.DROPOFF and not caller.owner.delivery_instructions.strip():
+        action = TurnAction.SAVE_MESSAGE if plan.evidence else TurnAction.CONTINUE
+    if action is TurnAction.DELIVERY_RESOLVED and phase.outcome is not Route.HANDLE:
+        action = TurnAction.CONTINUE
+
+    speech = plan.speech if action is plan.action else ""
+    actions: tuple[RingOwnerAction | EndCallAction | SaveMessageAction, ...] = ()
+    route = phase.outcome
+    ending: Resolution | None = None
+    if action is TurnAction.RING:
+        directive = directives.hold_for_owner()
+        route = Route.RING
+        actions = (RingOwnerAction(),)
+    elif action is TurnAction.SAVE_MESSAGE:
+        directive = directives.message_saved()
+        route = Route.MESSAGE
+        ending = Resolution.MESSAGE_SAVED
+        contact = caller.contact
+        brief = MessageBrief(
+            contact.display_name if contact else "An unknown caller",
+            plan.evidence,
+            caller.number_e164,
+        )
+        saved = SavedMessage(brief, context.at)
+        phase = replace(phase, message=saved)
+        out = out.emit(Persist(MessageSaved(saved)))
+        actions = (SaveMessageAction(brief), EndCallAction(ending))
+        speech = message_saved_line(phase.language)
+    elif action is TurnAction.DECLINE:
+        directive = directives.decline_politely()
+        route = Route.DECLINE
+        ending = Resolution.DECLINED
+        actions = (EndCallAction(ending),)
+    elif action is TurnAction.DROPOFF:
+        directive = directives.give_delivery_instructions()
+        route = Route.HANDLE
+        speech = context.lines.for_goal(directive.goal) if context.lines else ""
+    elif action is TurnAction.DELIVERY_RESOLVED:
+        directive = directives.close_call()
+        route = Route.HANDLE
+        ending = Resolution.DELIVERY_RESOLVED
+        actions = (EndCallAction(ending),)
+    else:
+        directive = directives.learn_purpose()
+
+    if not speech:
+        speech = (
+            context.lines.for_goal(directive.goal, is_final_line=ending is not None)
+            if context.lines
+            else ""
+        )
+        speech = speech or (
+            "कृपया बताइए, मैं कैसे मदद कर सकती हूँ?" if is_hindi(phase.language) else "How can I help?"
+        )
+    seq = out.state.ids.decision + 1
+    ids = replace(out.state.ids, decision=seq)
+    phase = replace(
+        phase,
+        directive=directive,
+        outcome=route,
+        outcome_claim=phase.claims,
+        decisions_made=phase.decisions_made + 1,
+        last_risk=phase.risk,
+    )
+    out = replace(out, state=replace(out.state, ids=ids, phase=phase))
+    record = DecisionRecorded(
+        seq,
+        event.turn_index,
+        directive,
+        () if rules.conflicts else rules.rule_ids,
+        rules.rule_ids if rules.conflicts else (),
+        phase.identity,
+        phase.risk,
+        phase.claims,
+        Relationship.VIP
+        if caller.contact and caller.contact.is_vip
+        else (Relationship.SAVED_CONTACT if caller.contact else Relationship.UNKNOWN),
+        Need.ROUTINE,
+        phase.importance,
+        policy_input.mode,
+        actions,
+        0.0,
+        outcome=route,
+    )
+    out = out.emit(Persist(record))
+    if action is TurnAction.RING:
+        out = _start_hold(out, None, context, plan.evidence or None)
+        # Ring status comes from the runtime; it never plays a model assertion that the
+        # owner answered before receiving OwnerAnswered.
+        speech = context.lines.for_goal(directive.goal) if context.lines else speech
+    if ending is not None:
+        return _start_ending(out, directive, ending, context, speech=speech)
+    return out.say(
+        SpeechRequest(
+            FixedSpeech(speech), UtteranceKind.DIRECTIVE, directive.goal, context.event.event_id
+        )
+    )
 
 
 def _closes_wrap_up(phase: PhaseState, event: ScreeningCompleted) -> bool:
@@ -1372,7 +1509,12 @@ def _end_for_silence(out: PhaseOutput, fired: TimerFired, context: _Context) -> 
 
 
 def _start_ending(
-    out: PhaseOutput, directive: Directive, resolution: Resolution, context: _Context
+    out: PhaseOutput,
+    directive: Directive,
+    resolution: Resolution,
+    context: _Context,
+    *,
+    speech: str | None = None,
 ) -> PhaseOutput:
     """End on an action (M10): the phase owns the resolution and ends when the closing line,
     or its template retry, is done."""
@@ -1385,6 +1527,16 @@ def _start_ending(
     )
     out = _arm_silence(out.with_phase(phase), armed=False)
     cause = context.event.event_id
+    if speech is not None:
+        return out.say(
+            SpeechRequest(
+                FixedSpeech(speech),
+                UtteranceKind.DIRECTIVE,
+                directive.goal,
+                cause,
+                is_final_line=True,
+            )
+        )
     if directive.goal is Goal.REJECT_BLOCKED and context.lines is not None:
         # A blocked company: the fixed one-liner, never a Responder line.
         text = context.lines.for_goal(Goal.REJECT_BLOCKED, is_final_line=True)

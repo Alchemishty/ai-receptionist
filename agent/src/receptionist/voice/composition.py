@@ -35,6 +35,7 @@ from receptionist.brain.call.actor import ActorDeps, CallResult, OpenResult
 from receptionist.brain.call_admission import AdmissionGate
 from receptionist.brain.context_service import ContextService
 from receptionist.brain.directory import Directory
+from receptionist.brain.one_model import OneModel
 from receptionist.brain.ports.call_admission import CallPermit, SlotView
 from receptionist.brain.ports.call_runtime import OwnerChannel
 from receptionist.brain.ports.storage import EntryPoint, TransientStorageError
@@ -70,7 +71,7 @@ from receptionist.voice.speech_output import LiveKitSpeechOutput
 from receptionist.voice.turn_detector import LocalTurnDetector
 from receptionist.voice.vendor_errors import vendor_error_detail
 
-CONFIG_VERSION = "scoring-2+responder-haiku-4-5+voice-1"
+CONFIG_VERSION = "one-model-v1+voice"
 # Deepgram limits the combined keyterms to 500 provider tokens, whose tokenizer is
 # not exposed here. Use a conservative UTF-8 byte budget with separator allowance
 # and headroom; this is an input bound, not an exact provider token count.
@@ -567,7 +568,12 @@ async def _build_call(
         ),
         responder=responder,
         screener=Screener(
-            background.chat, directory, text.policy, text.timeouts, background.tracer
+            background.chat,
+            directory,
+            text.policy,
+            text.timeouts,
+            background.tracer,
+            one_model=OneModel(),
         ),
         calls=background.stores.calls,
         jobs=background.stores.jobs,

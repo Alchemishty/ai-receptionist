@@ -14,7 +14,7 @@ from livekit import api
 from receptionist.brain.ports.live import CallRoomsUnavailable, RoomTicket
 from receptionist.core.call_admission import PermitId
 
-DEFAULT_AGENT_NAME = "receptionist"
+DEFAULT_AGENT_NAME = "receptionist-one-model"
 DEFAULT_TOKEN_TTL_SECONDS = 600
 
 

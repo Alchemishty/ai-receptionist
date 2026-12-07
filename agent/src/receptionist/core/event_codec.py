@@ -82,6 +82,7 @@ _ADDED_BY_PROMPT: dict[type, tuple[tuple[str, frozenset[str]], ...]] = {
 # Event fields added after rows were stored: an older payload without one decodes to the
 # field's default. Listed one by one, so every other missing field still fails loudly.
 _ADDED_WITH_DEFAULT: dict[type, frozenset[str]] = {
+    call_events.ScreeningCompleted: frozenset({"plan"}),
     call_events.CallerSpeechEnded: frozenset({"without_words"}),
     Claims: frozenset({"delivery_dropoff_requested"}),
     Intent: frozenset({"delivery_dropoff_requested"}),

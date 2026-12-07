@@ -66,6 +66,7 @@ from receptionist.brain.context_service import ContextService
 from receptionist.brain.directory import Directory
 from receptionist.brain.learning import LearningService
 from receptionist.brain.notices import NoticeService
+from receptionist.brain.one_model import OneModel
 from receptionist.brain.orgs import OrgService
 from receptionist.brain.ports.call_log import OwnerCallDetail, OwnerCallFilter, OwnerCallPage
 from receptionist.brain.ports.live import CallRooms
@@ -222,7 +223,12 @@ class TextCallFactory:
             context=ContextService(directory, stores.memory, settings.timeouts, tracer),
             responder=Responder(background.chat, tracer),
             screener=Screener(
-                background.chat, directory, settings.policy, settings.timeouts, tracer
+                background.chat,
+                directory,
+                settings.policy,
+                settings.timeouts,
+                tracer,
+                one_model=OneModel() if self._model is None else None,
             ),
             calls=stores.calls,
             jobs=stores.jobs,
