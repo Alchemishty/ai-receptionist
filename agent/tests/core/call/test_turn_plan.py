@@ -39,3 +39,13 @@ def test_a_model_ring_does_not_run_while_the_caller_has_resumed_speaking():
     plan = TurnPlan("I'll put you through.", TurnAction.RING, caller_text)
     commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
     assert not any(isinstance(command, RingOwner | Speak) for command in commands)
+
+
+def test_declining_a_call_uses_a_signoff_without_a_message_offer():
+    call = Call()
+    call.answer(caller_file())
+    caller_text = "I want to sell an insurance policy."
+    call.turn(caller_text)
+    plan = TurnPlan("Would you like to leave a message?", TurnAction.DECLINE, caller_text)
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert only(commands, Speak).content != FixedSpeech(plan.speech)

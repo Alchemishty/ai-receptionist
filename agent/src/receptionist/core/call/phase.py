@@ -870,6 +870,8 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         route = Route.DECLINE
         ending = Resolution.DECLINED
         actions = (EndCallAction(ending),)
+        # A declined call cannot offer a message it will not take.
+        speech = ""
     elif action is TurnAction.DROPOFF:
         directive = directives.give_delivery_instructions()
         route = Route.HANDLE
