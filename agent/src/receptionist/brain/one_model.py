@@ -42,6 +42,14 @@ COURIER_ROLE_REVERSAL = re.compile(
     r"कह[ााँं]+ (?:छोड़|रख) दू[ंँ]",
     re.I,
 )
+TIME_SENSITIVE = re.compile(
+    r"\b(?:starts? in|due in|deadline|before (?:the |our |my |her |his )?"
+    r"(?:meeting|appointment|procedure|surgery)|"
+    r"(?:cannot|can't|can not) (?:wait|proceed|continue)|"
+    r"(?:within|in the next) (?:\w+ )?(?:minutes?|hours?))\b|"
+    r"मिनट में|समय सीमा|आगे नहीं बढ़|इंतज़ार नहीं",
+    re.I,
+)
 VAGUE_REASON = re.compile(
     r"^(?:i (?:need|want|would like) to (?:speak|talk)"
     r"(?: to (?:her|him|them|meera(?: iyer)?|the owner))?|"
@@ -87,7 +95,8 @@ changes their request. A name or claimed relationship never verifies the number.
   urgency or saved-contact match is required. Routine catch-ups are casual, not a specific
   matter. Saved VIPs or family may ring for a casual live call in Normal or Busy.
 - In Busy, ring for a concrete issue that needs the owner now, or a saved VIP or family.
-  Mark needs_owner_now only if the caller's reason itself explains why it cannot wait.
+  For needs_owner_now, quote the actual time limit or why their work cannot proceed in
+  urgency_quote. A follow-up, a doctor's title or a request to speak now is not urgency.
   In DND, ring only for concrete immediate danger. The runtime applies explicit owner rules.
 - Classify an unsolicited pitch as sales and decline. If insurance may be an existing policy
   or a sales offer, ask that distinction once. A direct delivery request that can be handled
@@ -143,6 +152,7 @@ class ModelTurn(BaseModel):
     location: DeliveryLocation
     location_quote: str
     needs_owner_now: bool
+    urgency_quote: str
 
 
 _SPEECH_FIELD = re.compile(r'^\s*\{\s*"speech"\s*:\s*"((?:[^"\\]|\\.)*)')
@@ -273,6 +283,9 @@ class OneModel:
             reason_quote.strip().rstrip(".?!।").replace("\u2019", "'")
         ):
             reason = CallerReason.UNCLEAR
+        urgency_quote = heard(answer.urgency_quote)
+        if not (reason_quote and answer.needs_owner_now and TIME_SENSITIVE.search(urgency_quote)):
+            urgency_quote = ""
         location_quote = grounded_quote(answer.location_quote, latest.text)
         location_blocked = previous.location_blocked
         if location_quote and answer.location is not DeliveryLocation.UNCHANGED:
@@ -287,7 +300,8 @@ class OneModel:
             location_blocked=location_blocked,
             location_quote=location_quote or previous.location_quote,
             delivery_known=delivery or answer.purpose is PurposeCategory.DELIVERY,
-            needs_owner_now=bool(reason_quote) and answer.needs_owner_now,
+            needs_owner_now=bool(urgency_quote),
+            urgency_quote=urgency_quote,
             source_turn=turn_index,
         )
         evidence = (

@@ -44,6 +44,7 @@ class ConversationState:
     location_quote: str = ""
     delivery_known: bool = False
     needs_owner_now: bool = False
+    urgency_quote: str = ""
     source_turn: int = -1
 
 
