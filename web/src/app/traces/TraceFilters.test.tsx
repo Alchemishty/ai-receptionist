@@ -48,6 +48,7 @@ describe("TraceFilters", () => {
       "connected",
       "message_saved",
       "delivery_resolved",
+      "delivery_instructions_given",
       "resolved",
       "declined",
       "blocked",
