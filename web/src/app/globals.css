@@ -231,6 +231,7 @@ pre {
 .badge--pass,
 .badge--connected,
 .badge--delivery_resolved,
+.badge--delivery_instructions_given,
 .badge--resolved {
   background: var(--badge-pass-bg);
   color: var(--badge-pass-text);

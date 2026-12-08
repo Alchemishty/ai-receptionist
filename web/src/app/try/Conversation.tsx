@@ -14,6 +14,7 @@ import { decisionLine } from "./decisionLine";
 const OUTCOME: Record<string, string> = {
   connected: "{owner} picked up",
   message_saved: "Took a message",
+  delivery_instructions_given: "Gave delivery instructions",
   delivery_resolved: "Handled the delivery",
   resolved: "Handled the call; nothing to pass on",
   declined: "Declined the call",

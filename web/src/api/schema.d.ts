@@ -1545,7 +1545,7 @@ export interface components {
          * @description What the call achieved, decided by the phase (runtime design §13).
          * @enum {string}
          */
-        Resolution: "connected" | "message_saved" | "delivery_resolved" | "resolved" | "declined" | "blocked" | "unresolved";
+        Resolution: "connected" | "message_saved" | "delivery_resolved" | "delivery_instructions_given" | "resolved" | "declined" | "blocked" | "unresolved";
         /** ReviewAnswerRequest */
         ReviewAnswerRequest: {
             /** Choice */

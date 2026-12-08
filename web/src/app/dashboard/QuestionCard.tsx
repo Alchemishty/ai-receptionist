@@ -11,6 +11,7 @@ import { formatIst } from "@/lib/time";
 const OUTCOME: Record<string, string> = {
   connected: "You took the call.",
   message_saved: "It took a message.",
+  delivery_instructions_given: "Gave delivery instructions",
   delivery_resolved: "It handled the delivery.",
   resolved: "It handled the call; there was nothing to pass on.",
   declined: "It declined the call.",

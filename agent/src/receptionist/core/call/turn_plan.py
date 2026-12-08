@@ -18,6 +18,7 @@ class TurnAction(StrEnum):
     DECLINE = "decline"
     DROPOFF = "dropoff"
     DELIVERY_RESOLVED = "delivery_resolved"
+    DELIVERY_INSTRUCTIONS_GIVEN = "delivery_instructions_given"
 
 
 class CallerReason(StrEnum):
@@ -58,6 +59,7 @@ class ConversationState:
     source_turn: int = -1
     message_consent: bool = False
     message_offer_heard: bool = False
+    saved_message_text: str = ""
 
 
 @dataclass(frozen=True)

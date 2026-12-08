@@ -3,7 +3,7 @@ from dataclasses import replace
 import pytest
 
 from receptionist.core.call import events as ev
-from receptionist.core.call.commands import FixedSpeech, RingOwner, Speak
+from receptionist.core.call.commands import FixedSpeech, RingOwner, RunScreener, Speak
 from receptionist.core.call.state import Phase
 from receptionist.core.call.turn_plan import (
     CallerReason,
@@ -12,7 +12,7 @@ from receptionist.core.call.turn_plan import (
     TurnAction,
     TurnPlan,
 )
-from receptionist.core.models import OwnerMode, RuleAction, RuleScope
+from receptionist.core.models import OwnerMode, Resolution, RuleAction, RuleScope
 from tests.core.call.driver import STRONG_NUMBER_MATCH, Call, only
 from tests.core.factories import OWNER, caller_file, claims, rule
 
@@ -275,3 +275,88 @@ def test_hangup_after_unanswered_delivery_escalation_ends_cleanly():
     call.send(ev.CallerHungUp())
     assert call.phase is Phase.ENDED
     assert call.state.phase.message is None
+
+
+@pytest.mark.parametrize("stop_first", [True, False])
+def test_wordless_interruption_resumes_unheard_sentence(stop_first):
+    call = Call()
+    call.answer(caller_file())
+    call.turn("It's about the appointment.")
+    first = "I can help with that."
+    remaining = "Which date should I tell her?"
+    plan = TurnPlan(f"{first} {remaining}", TurnAction.CONTINUE, "")
+    call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    call.send(ev.CallerSpeechStarted())
+    stop = ev.Interrupted(first, False)
+    if stop_first:
+        call.end_current(stop)
+        commands = call.send(ev.CallerSpeechEnded(without_words=True))
+    else:
+        call.send(ev.CallerSpeechEnded(without_words=True))
+        commands = call.end_current(stop)
+    assert only(commands, Speak).content == FixedSpeech(remaining)
+
+
+@pytest.mark.parametrize("stop_first", [True, False])
+@pytest.mark.parametrize("saved_message", [True, False])
+def test_caller_can_interrupt_a_soft_signoff(stop_first, saved_message):
+    call = Call()
+    call.answer(caller_file())
+    call.turn("The appointment is at four.")
+    conversation = ConversationState(request=CallerRequest.MESSAGE, message_consent=True)
+    if saved_message:
+        plan = TurnPlan("", TurnAction.SAVE_MESSAGE, "The appointment is at four.", conversation)
+        call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    else:
+        plan = TurnPlan("Which date?", TurnAction.CONTINUE, "")
+        call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+        call.finish_current("Which date?")
+        call.fire(ev.TimerName.SILENCE_END)
+    call.send(ev.CallerSpeechStarted())
+    stop = ev.Interrupted("", False)
+    if stop_first:
+        call.end_current(stop)
+    call.send(ev.CallerSpeechEnded())
+    commands = call.send(ev.CallerTurnFinal(1, "Actually, it's at five.", "en"))
+    assert only(commands, RunScreener).turn_index == 1
+    if not stop_first:
+        call.end_current(stop)
+    assert call.phase is Phase.SCREENING
+    if saved_message:
+        updated = TurnPlan("", TurnAction.SAVE_MESSAGE, "Actually, it's at five.", conversation)
+        call.send(ev.ScreeningCompleted(1, claims(), STRONG_NUMBER_MATCH, updated))
+        call.finish_current()
+        assert (
+            call.state.phase.message.brief.what
+            == "The appointment is at four.\nActually, it's at five."
+        )
+
+
+def test_one_model_timeouts_offer_message_without_saving_spoken_call_context():
+    call = Call()
+    call.answer(caller_file())
+    failure = ev.ScreenerFailure(ev.ScreenerStage.TIMEOUT)
+    call.turn("I need to discuss the appointment.")
+    call.send(ev.ScreeningFailed(0, failure, requires_message_consent=True))
+    call.finish_current()
+    call.turn("Can you put me through?")
+    commands = call.send(ev.ScreeningFailed(1, failure, requires_message_consent=True))
+    offer = only(commands, Speak).content.text
+    assert "leave a message" in offer
+    assert call.state.phase.message is None
+    call.finish_current(offer)
+    assert only(call.turn("Yes."), RunScreener).turn_index == 2
+
+
+def test_acknowledging_delivery_directions_records_instructions_given():
+    call = Call()
+    call.answer(caller_file())
+    call.turn("Swiggy delivery.")
+    plan = TurnPlan(
+        "", TurnAction.DROPOFF, "Swiggy delivery.", ConversationState(delivery_known=True)
+    )
+    call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    call.finish_current("Please leave it at the front desk. Does that work?")
+    call.turn("Okay.")
+    call.finish_current()
+    assert call.state.phase.resolution is Resolution.DELIVERY_INSTRUCTIONS_GIVEN

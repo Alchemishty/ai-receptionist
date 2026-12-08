@@ -213,6 +213,9 @@ class ScreeningRunner:
     ) -> None:
         with bind_turn(turn_index):
             event: ScreeningCompleted | ScreeningFailed
+            requires_message_consent = (
+                isinstance(self._screener, Screener) and self._screener.one_model is not None
+            )
             try:
                 result = await early.task if early is not None and early.task is not None else None
                 args = (turn_index, transcript, caller_file, pending_confirmation, prior)
@@ -228,10 +231,14 @@ class ScreeningRunner:
                     event = await self._screener.screen(*args)
             except ScreenerError as error:
                 _log.warning("screening_failed", stage=error.stage.value)
-                event = ScreeningFailed(turn_index, ScreenerFailure(error.stage))
+                event = ScreeningFailed(
+                    turn_index, ScreenerFailure(error.stage), requires_message_consent
+                )
             except Exception as error:  # a bug in the screening must still report the turn
                 _log.error("command_failed", command="screen", error_type=type(error).__name__)
-                event = ScreeningFailed(turn_index, ScreenerFailure(BUG_STAGE))
+                event = ScreeningFailed(
+                    turn_index, ScreenerFailure(BUG_STAGE), requires_message_consent
+                )
             # No await between the result and the submit, so a cancel can't land in between;
             # a turn cancelled earlier never reaches here (CancelledError propagates).
             self._submit(event)

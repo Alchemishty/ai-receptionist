@@ -57,6 +57,7 @@ class Resolution(StrEnum):
     CONNECTED = "connected"
     MESSAGE_SAVED = "message_saved"
     DELIVERY_RESOLVED = "delivery_resolved"
+    DELIVERY_INSTRUCTIONS_GIVEN = "delivery_instructions_given"
     # Handled without a message: the caller gave nothing worth passing on, so the agent
     # thanked them and ended; the owner gets the post-call summary (owner, 2026-11-19).
     RESOLVED = "resolved"

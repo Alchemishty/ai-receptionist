@@ -258,8 +258,26 @@ def phase_on_event(
         case CallerFileReady():
             return _on_caller_file(out, event, context)
         case CallerSpeechStarted():
+            current = out.state.floor.current
+            if (
+                (out.phase.phase is Phase.SCREENING or out.phase.soft_closing)
+                and current is not None
+                and current.kind is UtteranceKind.DIRECTIVE
+                and current.fixed_text is not None
+            ):
+                out = out.with_phase(
+                    replace(
+                        out.phase,
+                        interrupted_utterance_id=current.utterance_id,
+                        interruption_wordless=False,
+                    )
+                )
             return _cancel_timers(out, (TimerName.SCREENING_WAIT,))
         case CallerSpeechEnded(without_words=True):
+            if out.phase.interrupted_utterance_id is not None:
+                out = _resume_interrupted_reply(out, context)
+            if out.phase.phase is Phase.ENDED:
+                return out
             if (paused := out.phase.paused_screening) is not None:
                 return _on_screening(out, paused, replace(context, event=paused))
             return _resume_greeting(out, event, context)
@@ -312,7 +330,13 @@ def note_spoken(
         closing = ClosingLine(utterance_id, interruptible_message=True)
     phase = replace(phase, asks=asks, closing=closing)
     if goal in _WRAP_UP_GOALS and request.kind is UtteranceKind.DIRECTIVE:
-        wrap_up = Resolution.DELIVERY_RESOLVED if goal is Goal.GIVE_DELIVERY_INSTRUCTIONS else None
+        wrap_up = None
+        if goal is Goal.GIVE_DELIVERY_INSTRUCTIONS:
+            wrap_up = (
+                Resolution.DELIVERY_INSTRUCTIONS_GIVEN
+                if phase.conversation.delivery_known
+                else Resolution.DELIVERY_RESOLVED
+            )
         phase = replace(
             phase,
             wrap_up=wrap_up or phase.wrap_up,
@@ -337,6 +361,30 @@ def _on_line_done(out: PhaseOutput, done: UtteranceDone, context: _Context) -> P
             phase = replace(phase, wrap_up_utterance_id=done.retried_as)
         elif _was_made(done.reason):
             phase = replace(phase, wrap_up_line_made=True)
+    if utterance_id == phase.interrupted_utterance_id and (
+        isinstance(done.reason, Interrupted) or _was_made(done.reason)
+    ):
+        if _was_made(done.reason):
+            if phase.closing is None or phase.closing.utterance_id != utterance_id:
+                return out.with_phase(replace(phase, interrupted_utterance_id=None))
+            # A goodbye can finish just as the caller starts. Wait to see if words follow.
+        else:
+            text = _unheard_part(done.intent.fixed_text or "", done.reason.spoken_text)
+            if text:
+                phase = replace(
+                    phase,
+                    interrupted_reply=SpeechRequest(
+                        FixedSpeech(text),
+                        done.intent.kind,
+                        done.intent.goal,
+                        context.event.event_id,
+                        done.intent.is_final_line,
+                    ),
+                )
+        out = out.with_phase(phase)
+        if phase.interruption_wordless:
+            return _resume_interrupted_reply(out, context)
+        return out
     closing = phase.closing
     if closing is not None and closing.utterance_id == utterance_id:
         if done.retried_as is not None:
@@ -354,6 +402,26 @@ def _on_line_done(out: PhaseOutput, done: UtteranceDone, context: _Context) -> P
                 out, _closing_resolution(phase), phase.closing_ended_by, context.at, context.config
             )
     return out.with_phase(phase)
+
+
+def _resume_interrupted_reply(out: PhaseOutput, context: _Context) -> PhaseOutput:
+    phase = out.phase
+    utterance_id = phase.interrupted_utterance_id
+    current = out.state.floor.current
+    if current is not None and current.utterance_id == utterance_id:
+        return out.with_phase(replace(phase, interruption_wordless=True))
+    reply = phase.interrupted_reply
+    phase = replace(
+        phase, interrupted_utterance_id=None, interrupted_reply=None, interruption_wordless=False
+    )
+    out = out.with_phase(phase)
+    if reply is not None:
+        return out.say(reply)
+    if phase.closing is not None and phase.closing.utterance_id == utterance_id:
+        return end_call(
+            out, _closing_resolution(phase), phase.closing_ended_by, context.at, context.config
+        )
+    return out
 
 
 def _track_greeting(phase: PhaseState, done: UtteranceDone) -> PhaseState:
@@ -513,13 +581,30 @@ def _always_ring_at_greeting(caller_file: CallerFile, at: datetime) -> Importanc
 
 def _on_turn(out: PhaseOutput, event: CallerTurnFinal, context: _Context) -> PhaseOutput:
     phase = out.phase
+    reopened_soft_close = phase.phase is Phase.ENDING and phase.soft_closing
+    if reopened_soft_close:
+        phase = replace(phase, phase=Phase.SCREENING, soft_closing=False)
     if phase.phase not in (Phase.SCREENING, Phase.HOLDING, Phase.AFTER_HOLD):
         return out
     # Even a filler is a caller turn for language retention (D5). It need not create
     # a screening or reply to establish the language of the next unmarked turn.
     phase = replace(
-        phase, language=turn_language(event.language, phase.language), paused_screening=None
+        phase,
+        language=turn_language(event.language, phase.language),
+        paused_screening=None,
+        interrupted_utterance_id=None,
+        interrupted_reply=None,
+        interruption_wordless=False,
     )
+    if phase.phase is Phase.SCREENING and phase.closing is not None:
+        phase = replace(phase, closing=None, closing_ended_by=EndedBy.AGENT)
+        floor = out.state.floor
+        if floor.queued is not None and floor.queued.intent.is_final_line:
+            floor = replace(floor, queued=None)
+        if floor.pending_retry is not None and floor.pending_retry.intent.is_final_line:
+            floor = replace(floor, pending_retry=None)
+        out = replace(out, state=replace(out.state, floor=floor))
+        out = _arm_silence(out, armed=True)
     out = out.with_phase(phase)
     if phase.awaiting_opening_reply and not is_filler(event.text):
         phase = replace(phase, awaiting_opening_reply=False, greeting_unheard=None)
@@ -540,6 +625,18 @@ def _on_turn(out: PhaseOutput, event: CallerTurnFinal, context: _Context) -> Pha
         # A turn with content is screened; the reply asks what the greeting would have.
         phase = replace(phase, greeting_unheard=None)
         out = out.with_phase(phase)
+    if (
+        _wrap_up_heard(phase)
+        and phase.wrap_up is Resolution.DELIVERY_INSTRUCTIONS_GIVEN
+        and is_filler(event.text)
+    ):
+        return _start_ending(
+            out,
+            directives.close_call(),
+            Resolution.DELIVERY_INSTRUCTIONS_GIVEN,
+            context,
+            speech="ठीक है, धन्यवाद।" if is_hindi(phase.language) else "Okay, thank you.",
+        )
     if _wrap_up_heard(phase) and is_filler(event.text):
         # "theek hai" after the confirm or instructions line: close, without screening it.
         phase = replace(phase, latest_turn_index=event.turn_index)
@@ -547,10 +644,16 @@ def _on_turn(out: PhaseOutput, event: CallerTurnFinal, context: _Context) -> Pha
         return _decide(out, event.turn_index, context, force_speak=True, acknowledged=True)
     # "haan" is the answer to a heard confirmation, not a filler (design §3.7).
     if is_filler(event.text) and not (
-        phase.phase is Phase.SCREENING
-        and (
-            _heard_confirmation(phase) is not None
-            or (phase.conversation.message_offer_heard and not phase.conversation.message_consent)
+        reopened_soft_close
+        or (
+            phase.phase is Phase.SCREENING
+            and (
+                _heard_confirmation(phase) is not None
+                or (
+                    phase.conversation.message_offer_heard
+                    and not phase.conversation.message_consent
+                )
+            )
         )
     ):
         return out
@@ -632,7 +735,7 @@ def _on_hangup(out: PhaseOutput, context: _Context) -> PhaseOutput:
     if phase.phase is Phase.HOLDING and phase.hold_end is None:
         out = out.with_phase(replace(phase, hold_end=HoldEnd.CALLER_HUNG_UP))
         phase = out.phase
-    if phase.phase in (Phase.ENDING, Phase.CONNECTING):
+    if phase.phase in (Phase.ENDING, Phase.CONNECTING) and not phase.soft_closing:
         return end_call(
             out, _closing_resolution(phase), phase.closing_ended_by, context.at, context.config
         )
@@ -823,11 +926,7 @@ def _on_screening(out: PhaseOutput, event: ScreeningCompleted, context: _Context
     )
     out = out.with_phase(phase)
     if phase.phase is Phase.AFTER_HOLD:
-        if (
-            phase.delivery_escalation_attempted
-            and event.plan is not None
-            and event.plan.conversation is not None
-        ):
+        if event.plan is not None and event.plan.conversation is not None:
             if (
                 event.plan.action is TurnAction.SAVE_MESSAGE
                 and event.plan.conversation.message_consent
@@ -914,7 +1013,11 @@ def _authorize_model_action(
         case TurnAction.DECLINE:
             if reason is CallerReason.SALES:
                 return TurnAction.DECLINE
-        case TurnAction.DROPOFF | TurnAction.DELIVERY_RESOLVED:
+        case (
+            TurnAction.DROPOFF
+            | TurnAction.DELIVERY_RESOLVED
+            | TurnAction.DELIVERY_INSTRUCTIONS_GIVEN
+        ):
             if (
                 conversation.delivery_known
                 and not conversation.location_blocked
@@ -934,7 +1037,11 @@ def _turn_recovery(plan: TurnPlan, language: str, can_offer_message: bool) -> st
     if conversation is None:
         return ""
     hindi = is_hindi(language)
-    if plan.action in (TurnAction.DROPOFF, TurnAction.DELIVERY_RESOLVED):
+    if plan.action in (
+        TurnAction.DROPOFF,
+        TurnAction.DELIVERY_RESOLVED,
+        TurnAction.DELIVERY_INSTRUCTIONS_GIVEN,
+    ):
         return (
             "मैं अभी ड्रॉप-ऑफ की जगह की पुष्टि नहीं कर सकती। क्या आप संदेश छोड़ना चाहेंगे?"
             if hindi
@@ -966,7 +1073,10 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         else:
             action = TurnAction.CONTINUE
     if plan.conversation is not None:
-        conversation = plan.conversation
+        conversation = replace(
+            plan.conversation,
+            saved_message_text=phase.message.brief.what if phase.message is not None else "",
+        )
         if conversation.request is CallerRequest.SPEAK:
             conversation = replace(conversation, message_consent=False)
         phase = replace(phase, conversation=conversation)
@@ -999,8 +1109,12 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         action = message_instead()
     if action is TurnAction.DROPOFF and not caller.owner.delivery_instructions.strip():
         action = message_instead()
-    if action is TurnAction.DELIVERY_RESOLVED and phase.outcome is not Route.HANDLE:
-        action = TurnAction.CONTINUE
+    if (
+        action is TurnAction.DELIVERY_INSTRUCTIONS_GIVEN
+        and phase.wrap_up is Resolution.DELIVERY_INSTRUCTIONS_GIVEN
+        and not _wrap_up_heard(phase)
+    ):
+        action = TurnAction.DROPOFF
 
     speech = plan.speech if action is plan.action else ""
     if action is TurnAction.CONTINUE and (
@@ -1047,8 +1161,21 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
             plan.evidence,
             caller.number_e164,
         )
-        saved = SavedMessage(brief, context.at)
-        phase = replace(phase, message=saved)
+        saved_at = context.at
+        if phase.message is not None:
+            previous_brief = phase.message.brief
+            saved_at = max(saved_at, phase.message.saved_at + timedelta(microseconds=1))
+            if brief.what in previous_brief.what.splitlines():
+                brief = previous_brief
+            else:
+                brief = replace(previous_brief, what=f"{previous_brief.what}\n{brief.what}")
+        saved = SavedMessage(brief, saved_at)
+        phase = replace(
+            phase,
+            message=saved,
+            resolution=Resolution.MESSAGE_SAVED,
+            conversation=replace(phase.conversation, saved_message_text=brief.what),
+        )
         out = out.emit(Persist(MessageSaved(saved)))
         actions = (SaveMessageAction(brief), EndCallAction(ending))
         speech = message_saved_line(phase.language)
@@ -1063,10 +1190,10 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         directive = directives.give_delivery_instructions()
         route = Route.HANDLE
         speech = context.lines.for_goal(directive.goal) if context.lines else ""
-    elif action is TurnAction.DELIVERY_RESOLVED:
+    elif action in (TurnAction.DELIVERY_RESOLVED, TurnAction.DELIVERY_INSTRUCTIONS_GIVEN):
         directive = directives.close_call()
         route = Route.HANDLE
-        ending = Resolution.DELIVERY_RESOLVED
+        ending = Resolution(action.value)
         actions = (EndCallAction(ending),)
     else:
         directive = directives.learn_purpose()
@@ -1186,6 +1313,10 @@ def _on_screening_failed(
     out: PhaseOutput, event: ScreeningFailed, context: _Context
 ) -> PhaseOutput:
     phase = replace(out.phase, running_screenings=out.phase.running_screenings - {event.turn_index})
+    if event.requires_message_consent and phase.conversation.source_turn < 0:
+        phase = replace(
+            phase, conversation=replace(phase.conversation, source_turn=event.turn_index)
+        )
     out = out.with_phase(phase)
     is_newest = event.turn_index >= phase.latest_turn_index
     if phase.phase is Phase.AFTER_HOLD and event.turn_index == phase.hold_turn:
@@ -1197,8 +1328,17 @@ def _on_screening_failed(
         exhausted = (
             out.phase.screener_failures >= context.timeouts.screener_failures_before_take_message
         )
-        if exhausted:
+        if exhausted and not event.requires_message_consent:
             return _decide(out, event.turn_index, context, force_speak=True, screening_failed=True)
+        if exhausted and not phase.conversation.message_consent and phase.message is None:
+            return out.say(
+                SpeechRequest(
+                    FixedSpeech(_delivery_message_offer(phase.language, False, delivery=False)),
+                    UtteranceKind.DIRECTIVE,
+                    Goal.TAKE_MESSAGE,
+                    event.event_id,
+                )
+            )
         return out.say(
             SpeechRequest(
                 FixedSpeech(context.lines.screening_retry),
@@ -1358,9 +1498,15 @@ def _decide(
     return out
 
 
-def _delivery_message_offer(language: str, consent: bool) -> str:
+def _delivery_message_offer(language: str, consent: bool, *, delivery: bool = True) -> str:
     if consent:
         return "मैं क्या संदेश दूँ?" if is_hindi(language) else "What would you like me to pass on?"
+    if not delivery:
+        return (
+            "मैं अभी आपको जोड़ नहीं सकती। क्या आप संदेश छोड़ना चाहेंगे?"
+            if is_hindi(language)
+            else "I can't connect you right now. Would you like to leave a message?"
+        )
     return (
         "मैं अभी आपको जोड़ नहीं सकती। क्या आप डिलीवरी के बारे में संदेश छोड़ना चाहेंगे?"
         if is_hindi(language)
@@ -1372,12 +1518,18 @@ def _decide_after_hold(out: PhaseOutput, turn_index: int, context: _Context) -> 
     """The hold ended without connecting: decide the message flow, then screen any turn
     that arrived meanwhile."""
     out = out.with_phase(replace(out.phase, phase=Phase.SCREENING))
-    if out.phase.delivery_escalation_attempted:
+    if (
+        out.phase.delivery_escalation_attempted
+        or out.phase.conversation.source_turn >= 0
+        or (isinstance(context.event, ScreeningFailed) and context.event.requires_message_consent)
+    ):
         out = out.say(
             SpeechRequest(
                 FixedSpeech(
                     _delivery_message_offer(
-                        out.phase.language, out.phase.conversation.message_consent
+                        out.phase.language,
+                        out.phase.conversation.message_consent,
+                        delivery=out.phase.delivery_escalation_attempted,
                     )
                 ),
                 UtteranceKind.DIRECTIVE,
@@ -1715,6 +1867,7 @@ def _end_for_silence(out: PhaseOutput, fired: TimerFired, context: _Context) -> 
     phase = replace(
         out.phase,
         phase=Phase.ENDING,
+        soft_closing=True,
         resolution=out.phase.resolution or Resolution.UNRESOLVED,  # silence keeps a decision
         closing_ended_by=EndedBy.CALLER_SILENT,
     )
@@ -1745,6 +1898,7 @@ def _start_ending(
     phase = replace(
         out.phase,
         phase=Phase.ENDING,
+        soft_closing=resolution is Resolution.MESSAGE_SAVED and speech is not None,
         resolution=resolution,
         closing_ended_by=EndedBy.AGENT,
         wrap_up=None,  # the ending decides; a wrap-up line finishing later changes nothing

@@ -199,6 +199,7 @@ class ScreeningCompleted(_EventBase):
 class ScreeningFailed(_EventBase):
     turn_index: int
     cause: ScreenerFailure
+    requires_message_consent: bool = False
 
 
 # --- Effect results ---------------------------------------------------------------------

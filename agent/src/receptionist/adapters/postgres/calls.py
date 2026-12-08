@@ -320,7 +320,15 @@ class PostgresCallStore:
     async def save_message(self, call_id: CallId, saved: SavedMessage) -> None:
         with storage_errors("save_message"):
             updated = await self._pool.fetchval(
-                "UPDATE calls SET saved_message = $2 WHERE call_id = $1 RETURNING call_id",
+                """
+                UPDATE calls
+                SET saved_message = CASE
+                    WHEN (saved_message ->> 'saved_at')::timestamptz
+                        > ($2::jsonb ->> 'saved_at')::timestamptz
+                    THEN saved_message ELSE $2::jsonb END
+                WHERE call_id = $1
+                RETURNING call_id
+                """,
                 call_id,
                 {
                     "who": saved.brief.who,

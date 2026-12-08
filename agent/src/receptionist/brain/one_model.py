@@ -102,6 +102,11 @@ ADDRESS_MISMATCH = re.compile(
     r"(?:ऐप|ऑर्डर|पता).{1,60}(?:लेकिन|पर) मैं",
     re.I,
 )
+DELIVERY_ACKNOWLEDGEMENT = re.compile(
+    r"^(?:yes|okay|ok|sure|that works|that works for me|sounds good|ठीक है|हाँ|हां|जी)"
+    r"(?:[, .]+(?:thanks|thank you|धन्यवाद))?[.?!।]*$",
+    re.I,
+)
 REPEAT_DIRECTIONS = re.compile(
     r"\b(?:repeat|say (?:that|it) again|didn.t (?:hear|catch))\b|समझा नहीं|फिर से बताइ",
     re.I,
@@ -181,6 +186,9 @@ A name or claimed relationship never verifies the number.
   copies those turns, so do not duplicate the content in evidence. Set message_consent
   to accepted or withdrawn only for a new explicit choice and quote it in request_quote.
   Otherwise use unchanged. If consent is already accepted, ask only for missing content.
+  When the caller corrects a saved message during sign-off, select save_message and include
+  only the new caller turn that states the correction or added detail. The record already
+  contains their earlier words.
   If a message was already offered, do not offer it again just because the caller gives their
   name or repeats their request to speak. Acknowledge the name or explain the transfer limit.
   A topic, purpose, or live request is not a message request. Do not claim to have saved a
@@ -216,8 +224,10 @@ Delivery-specific rules:
 - Otherwise give dropoff as soon as the current delivery is clear, including "Swiggy delivery"
   or "Where should I leave it?" A request to repeat can use dropoff again if the desk is usable.
   Use a quote from the latest turn, leave speech empty, and let the runtime read the instruction.
-- Choose delivery_resolved only with a fresh explicit confirmation of the drop-off and no
-  unresolved obstacle. If instructions are unavailable, offer to take a message.
+- Choose delivery_instructions_given when the caller says the instructions work or
+  acknowledges them without saying they have delivered. Choose delivery_resolved only
+  when the caller explicitly says they have left or handed over the package. If
+  instructions are unavailable, offer to take a message.
 """
 
 
@@ -484,10 +494,16 @@ class OneModel:
             source_turn=turn_index,
             message_consent=consent,
             message_offer_heard=message_offer_heard,
+            saved_message_text=previous.saved_message_text,
         )
         evidence = (
             grounded_quote(answer.evidence.strip().strip('“”"'), latest.text)
-            if answer.action in (TurnAction.DROPOFF, TurnAction.DELIVERY_RESOLVED)
+            if answer.action
+            in (
+                TurnAction.DROPOFF,
+                TurnAction.DELIVERY_RESOLVED,
+                TurnAction.DELIVERY_INSTRUCTIONS_GIVEN,
+            )
             else heard(answer.evidence)
         )
         serious = reason is CallerReason.EMERGENCY
@@ -508,6 +524,10 @@ class OneModel:
             .to_claims(None)
         )
         speech, action = answer.speech.strip(), answer.action
+        if action is TurnAction.DELIVERY_RESOLVED and DELIVERY_ACKNOWLEDGEMENT.fullmatch(
+            latest.text.strip()
+        ):
+            action = TurnAction.DELIVERY_INSTRUCTIONS_GIVEN
         if first_building_question and (
             action is not TurnAction.CONTINUE or not ADDRESS_CHECK.search(speech)
         ):
@@ -559,6 +579,7 @@ class OneModel:
                     (identifier, line.text.strip())
                     for identifier, line in references
                     if line is not None
+                    and (not previous.saved_message_text or line is latest)
                     and line.text.strip()
                     and not BARE_ACCEPTANCE.fullmatch(line.text.strip())
                     and not BARE_REFUSAL.fullmatch(line.text.strip())

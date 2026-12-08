@@ -57,6 +57,7 @@ _ANSWERED = frozenset({HoldEnd.CONNECTED, HoldEnd.OWNER_DECLINED})
 _HANDLED_OUTCOMES = {
     Resolution.DECLINED: "Declined call",
     Resolution.DELIVERY_RESOLVED: "Handled delivery",
+    Resolution.DELIVERY_INSTRUCTIONS_GIVEN: "Gave delivery instructions",
     Resolution.RESOLVED: "Handled call, nothing to pass on",
 }
 

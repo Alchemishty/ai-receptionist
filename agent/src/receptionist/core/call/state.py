@@ -226,6 +226,10 @@ class PhaseState:
     latest_turn_index: int = -1
     running_screenings: frozenset[int] = frozenset()
     paused_screening: ScreeningCompleted | None = None
+    soft_closing: bool = False
+    interrupted_utterance_id: str | None = None
+    interrupted_reply: SpeechRequest | None = None
+    interruption_wordless: bool = False
     unscreened_turns: tuple[tuple[int, str], ...] = ()  # final caller text pending extraction
     caller_texts: tuple[str, ...] = ()  # every non-filler final caller turn, for word rules
     asks: tuple[Ask, ...] = ()

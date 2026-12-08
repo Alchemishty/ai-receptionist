@@ -108,7 +108,11 @@ def transition(
     verdict = classify(state.phase.phase, event)
     if verdict == "illegal":
         raise IllegalTransition(state.phase.phase, type(event).__name__)
-    if verdict == "noop":
+    if verdict == "noop" and not (
+        state.phase.phase is Phase.ENDING
+        and state.phase.soft_closing
+        and isinstance(event, CallerTurnFinal)
+    ):
         return state, ()
     if isinstance(event, CallAborted):
         return abort(state, event.reason, timeouts, cause_event_id=event.event_id)
