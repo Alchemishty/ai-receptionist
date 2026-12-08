@@ -1861,7 +1861,8 @@ def call_ended(
             number_known=number is not None,
             facts_missing="memory" in missing,
             had_grant=memory is not None and memory.forward_grant is not None,
-            reached_ring=phase.reached_ring,
+            # A doorstep blocker authorizes this ring while that delivery is in progress.
+            reached_ring=phase.reached_ring and not phase.delivery_escalation_attempted,
             hold_end=phase.hold_end,
             last_risk_high=is_high_risk(last_risk, phase.claims, config),
             importance=phase.importance,

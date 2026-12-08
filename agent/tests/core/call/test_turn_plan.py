@@ -4,6 +4,7 @@ import pytest
 
 from receptionist.core.call import events as ev
 from receptionist.core.call.commands import FixedSpeech, RingOwner, Speak
+from receptionist.core.call.state import Phase
 from receptionist.core.call.turn_plan import (
     CallerReason,
     CallerRequest,
@@ -217,4 +218,24 @@ def test_unanswered_delivery_escalation_offers_message_without_saving_or_reringi
     call.turn("There still is no front desk.")
     commands = call.send(ev.ScreeningCompleted(1, claims(), STRONG_NUMBER_MATCH, plan))
     assert not any(isinstance(c, RingOwner) for c in commands)
+    assert call.state.phase.message is None
+
+
+def test_hangup_after_unanswered_delivery_escalation_ends_cleanly():
+    call = Call()
+    call.answer(caller_file())
+    call.turn("No front desk.")
+    conversation = ConversationState(
+        delivery_known=True,
+        location_blocked=True,
+        delivery_handoff_blocked=True,
+        location_quote="No front desk.",
+    )
+    plan = TurnPlan("", TurnAction.RING, "No front desk.", conversation)
+    call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    call.finish_current()
+    call.fire(ev.TimerName.HANDOFF_TIMEOUT)
+    call.finish_current("Would you like to leave a message about the delivery?")
+    call.send(ev.CallerHungUp())
+    assert call.phase is Phase.ENDED
     assert call.state.phase.message is None
