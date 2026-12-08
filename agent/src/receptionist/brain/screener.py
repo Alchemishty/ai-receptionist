@@ -9,7 +9,7 @@ snapshot, so screening makes no store query."""
 from __future__ import annotations
 
 import json
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 
 import httpx
@@ -100,6 +100,10 @@ class Screener:
         self._tracer = tracer
         self._one_model = one_model
 
+    @property
+    def one_model(self) -> OneModel | None:
+        return self._one_model
+
     async def screen(
         self,
         turn_index: int,
@@ -107,6 +111,7 @@ class Screener:
         caller_file: CallerFile,
         pending_confirmation: str | None = None,
         prior: Claims | None = None,
+        on_sentence: Callable[[str], None] | None = None,
     ) -> ScreeningCompleted:
         """Screen one turn. `pending_confirmation` is the name a confirmation just asked
         about ("Sorry, was that Rohit?"), if one is pending (design §3.7)."""
@@ -114,7 +119,11 @@ class Screener:
             try:
                 async with self._tracer.span("screener.one_model"):
                     plan, claims = await self._one_model.propose(
-                        transcript, caller_file, prior, self._timeouts.screener_call_seconds
+                        transcript,
+                        caller_file,
+                        prior,
+                        self._timeouts.screener_call_seconds,
+                        on_sentence,
                     )
             except httpx.TimeoutException as error:
                 raise ScreenerError(ScreenerStage.TIMEOUT, "turn model timed out") from error

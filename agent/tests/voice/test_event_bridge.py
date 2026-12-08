@@ -241,7 +241,7 @@ async def test_interim_transcripts_never_submitted() -> None:
 
 
 async def test_final_transcript_prepares_only_before_commit_while_listening() -> None:
-    """Fails if speculation plays/commits text, uses a fragment, or runs while caller speaks."""
+    """A pause and final STT permit one draft; only LiveKit commits the turn."""
     events: list[Event] = []
     prepared: list[tuple[str, str | None]] = []
     async with running_session(CallerScript([])) as h:
@@ -262,7 +262,7 @@ async def test_final_transcript_prepares_only_before_commit_while_listening() ->
         h.session.emit(
             "user_input_transcribed", UserInputTranscribedEvent(transcript="Rahul", is_final=True)
         )
-        assert prepared == [("Hello Rahul", None)]
+        assert prepared == [("Hello", None)]
         assert events == [CallerSpeechStarted()]
         message = llm.ChatMessage(role="user", content=["Hello Rahul"])
         bridge.on_turn_committed(message)

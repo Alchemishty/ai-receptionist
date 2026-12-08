@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import asyncio
 from collections import OrderedDict
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 
@@ -137,6 +137,7 @@ class CallActor:
         self._first_audio_ms: dict[str, int] = {}
         self._utterance_languages: dict[str, str] = {}
         self._turn_seq = 0
+        self._last_caller_turn_index = 0
         self._ended: CallEnded | None = None
         self._is_shut_down = False  # the last-resort shutdown ran (the state can't be trusted)
         self._is_closing = False
@@ -248,12 +249,23 @@ class CallActor:
             )
 
     def prepare_reply(self, text: str, language: str | None) -> None:
-        """Keep the voice bridge hook inert: only a completed screening authorises a reply.
+        """Start a draft from a pause and final STT, keeping it outside the reducer."""
+        phase = self.state.phase
+        if phase.phase is not Phase.SCREENING or phase.caller_file is None:
+            return
+        if self._is_closing or self._has_ended():
+            return
+        line = TranscriptLine(Speaker.CALLER, text, turn_language(language, phase.language))
+        prior = phase.claims_history[-1].raw if phase.claims_history else None
+        self._screening.prepare(
+            self._last_caller_turn_index + 1, (*self._transcript, line), phase.caller_file, prior
+        )
 
-        Preparing from STT would capture a directive from before this turn was screened.
-        No model is started and no speech is generated before commit and screening.
-        """
-        return
+    def discard_prepared_reply(self) -> None:
+        self._screening.discard_prepared()
+
+    def prepare_sentence_with(self, callback: Callable[[str], None]) -> None:
+        self._screening.on_sentence = callback
 
     async def run(self) -> CallResult:
         """Process events until the call has ended, then close it."""
@@ -355,6 +367,8 @@ class CallActor:
             _log.info("timer_fired", timer=event.timer.value, generation=event.generation)
         for command in commands:
             self._dispatch(command)
+        if isinstance(event, CallerTurnFinal):
+            self.discard_prepared_reply()
 
     def _dispatch(self, command: Command) -> None:
         if isinstance(command, Speak):
@@ -406,6 +420,7 @@ class CallActor:
             stages = {}
         match event:
             case CallerTurnFinal(turn_index, text, signal) if text.strip():
+                self._last_caller_turn_index = turn_index
                 language = turn_language(signal, self.state.phase.language)
                 self._transcript.append(TranscriptLine(Speaker.CALLER, text, language))
                 self._put_turn(turn_index, Speaker.CALLER, text, language, False, {})
@@ -517,6 +532,7 @@ class CallActor:
         )
         for command in commands:
             self._dispatch(command)
+        self.discard_prepared_reply()
         self._is_shut_down = True
 
     # --- closing ----------------------------------------------------------------------

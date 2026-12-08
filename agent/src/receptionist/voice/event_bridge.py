@@ -40,10 +40,12 @@ class LiveKitEventBridge:
         session: AgentSession[None],
         submit: EventSink,
         prepare: Callable[[str, str | None], None] | None = None,
+        discard_prepared: Callable[[], None] | None = None,
     ) -> None:
         self._session = session
         self._submit = submit
         self._prepare = prepare
+        self._discard_prepared = discard_prepared
         self._agent: ReceptionistAgent | None = None
         self._seen_messages: set[str] = set()
         self._turn_index = 0
@@ -52,6 +54,8 @@ class LiveKitEventBridge:
         self._user_state = session.user_state
         self._final_language: str | None = None
         self._pending_text: list[str] = []
+        self._has_interim = False
+        self._attempted = False
 
     def attach(self) -> None:
         """Attach after start_session, before enabling the caller's input."""
@@ -88,8 +92,11 @@ class LiveKitEventBridge:
             return
         self._user_state = event.new_state
         if event.new_state == "speaking":
+            self._discard_draft()
             self._turn_open = True
             self._submit(CallerSpeechStarted())
+        elif event.new_state == "listening":
+            self._prepare_if_ready()
         elif event.new_state == "away":
             _log.info("caller_away")
 
@@ -113,14 +120,36 @@ class LiveKitEventBridge:
         self._clear_pending_turn()
 
     def _on_transcription(self, event: UserInputTranscribedEvent) -> None:
-        if self._hung_up or not event.is_final or not event.transcript.strip():
+        if self._hung_up:
             return
-        self._turn_open = True
-        self._pending_text.append(event.transcript)
-        self._final_language = event.language
-        if self._user_state == "listening" and self._prepare is not None:
-            text = " ".join(self._pending_text)
-            self._prepare(text, self._language(text))
+        if not event.is_final:
+            self._has_interim = bool(event.transcript.strip())
+            if self._has_interim:
+                self._discard_draft()
+            return
+        self._has_interim = False
+        if event.transcript.strip():
+            self._turn_open = True
+            self._pending_text.append(event.transcript)
+            self._final_language = event.language
+        self._prepare_if_ready()
+
+    def _prepare_if_ready(self) -> None:
+        if (
+            self._prepare is None
+            or self._user_state != "listening"
+            or not self._pending_text
+            or self._has_interim
+            or self._attempted
+        ):
+            return
+        self._attempted = True
+        text = " ".join(self._pending_text)
+        self._prepare(text, self._language(text))
+
+    def _discard_draft(self) -> None:
+        if self._attempted and self._discard_prepared is not None:
+            self._discard_prepared()
 
     def _language(self, text: str) -> str | None:
         """The transcript's signal decides (owner rulings D1, D5): `hi`, or None to keep the
@@ -135,16 +164,20 @@ class LiveKitEventBridge:
     def _on_transcription_timeout(self, event: UserTranscriptionTimeoutEvent) -> None:
         if self._hung_up or not self._turn_open or self._user_state == "speaking":
             return
+        self._discard_draft()
         self._submit(CallerSpeechEnded(without_words=not self._pending_text))
         self._clear_pending_turn()
 
     def _clear_pending_turn(self) -> None:
         self._turn_open = False
         self._pending_text.clear()
+        self._has_interim = False
+        self._attempted = False
         self._final_language = None
 
     def hang_up(self) -> None:
         if not self._hung_up:
+            self._discard_draft()
             self._hung_up = True
             self._submit(CallerHungUp())
 

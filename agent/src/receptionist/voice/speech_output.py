@@ -8,13 +8,19 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 
+import structlog
+from livekit import rtc
 from livekit.agents import AgentSession, CloseEvent, ErrorEvent
 from livekit.agents.tts import TTSError
 from livekit.agents.voice.io import PlaybackStartedEvent
 from livekit.agents.voice.speech_handle import SpeechHandle
+
+from receptionist.voice.sentence_audio import SentenceAudio
+
+_log = structlog.get_logger()
 
 
 class SpeechPlaybackError(RuntimeError):
@@ -32,11 +38,13 @@ class LiveKitSpeechOutput:
         self,
         session: AgentSession[None],
         *,
+        prefetched_audio: SentenceAudio | None = None,
         on_first_audio: Callable[[str, int], None] | None = None,
         monotonic_seconds: Callable[[], float] = time.monotonic,
     ) -> None:
         self._monotonic_seconds = monotonic_seconds
         self._session = session
+        self._prefetched_audio = prefetched_audio
         self._on_first_audio = on_first_audio
         self._current: _Playback | None = None
 
@@ -80,10 +88,35 @@ class LiveKitSpeechOutput:
         audio_output.on("playback_started", on_playback_started)
         playback: _Playback | None = None
         cancelled = False
+        prepared = None
         try:
-            playback = _Playback(
-                session.say(rendered, allow_interruptions=False, add_to_chat_ctx=False)
-            )
+            prepared = self._prefetched_audio.claim(sentence) if self._prefetched_audio else None
+            if prepared is not None:
+                audio = prepared.audio()
+                try:
+                    first = await anext(audio, None)
+                except Exception:
+                    first = None
+                if first is not None:
+                    _log.info("sentence_prefetch_used", utterance_id=utterance_id)
+
+                    async def frames(head: rtc.AudioFrame) -> AsyncIterator[rtc.AudioFrame]:
+                        yield head
+                        async for frame in audio:
+                            yield frame
+
+                    playback = _Playback(
+                        session.say(
+                            rendered,
+                            audio=frames(first),
+                            allow_interruptions=False,
+                            add_to_chat_ctx=False,
+                        )
+                    )
+            if playback is None:
+                playback = _Playback(
+                    session.say(rendered, allow_interruptions=False, add_to_chat_ctx=False)
+                )
             self._current = playback
             await playback.handle.wait_for_playout()
             if closed:
@@ -110,6 +143,8 @@ class LiveKitSpeechOutput:
                 f"utterance {utterance_id}: session.say/playout failed ({type(exc).__name__})"
             ) from exc
         finally:
+            if prepared is not None:
+                prepared.task.cancel()
             session.off("error", on_error)
             session.off("close", on_close)
             audio_output.off("playback_started", on_playback_started)

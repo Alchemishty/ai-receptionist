@@ -66,6 +66,7 @@ from receptionist.voice.observation import (
 )
 from receptionist.voice.owner_phone import TerminalOwnerPhone
 from receptionist.voice.room_audio import RoomCallAudio
+from receptionist.voice.sentence_audio import SentenceAudio
 from receptionist.voice.session_options import EndpointingSettings, build_session, start_session
 from receptionist.voice.speech_output import LiveKitSpeechOutput
 from receptionist.voice.turn_detector import LocalTurnDetector
@@ -96,6 +97,8 @@ class VoiceSettings:
     admission: AdmissionConfig | None = None  # shared call capacity (Plan 3d); None: off
     idle_processes: int = 2  # prewarmed job processes (each holds the loaded models)
     drain_seconds: int = 630  # SIGTERM waits this long for running calls to finish
+    early_model_start: bool = False
+    sentence_streaming: bool = False
     room_voice_isolation: Literal["off", "krisp"] = "off"  # opt-in pending acoustic acceptance
 
     def __post_init__(self) -> None:
@@ -133,6 +136,8 @@ class VoiceSettings:
             admission=deployment.admission,
             idle_processes=deployment.voice_idle_processes,
             drain_seconds=deployment.voice_drain_seconds,
+            early_model_start=os.environ.get("RECEPTIONIST_EARLY_MODEL_START") == "1",
+            sentence_streaming=os.environ.get("RECEPTIONIST_SENTENCE_STREAMING") == "1",
             room_voice_isolation="krisp" if isolation == "krisp" else "off",
         )
 
@@ -322,6 +327,7 @@ class VoiceCall:
         http: aiohttp.ClientSession | None = None
         detector: TurnDetectionMode | None = None
         actor_task: asyncio.Task[CallResult] | None = None
+        sentence_audio: SentenceAudio | None = None
         is_open = False
         try:
             if self._plugins is None:
@@ -383,8 +389,12 @@ class VoiceCall:
                 # Input is assigned only after hook binding, so initial caller audio cannot
                 # be committed between session.start and bridge.attach.
                 await start_session(session, ReceptionistAgent())
+                if self.settings.sentence_streaming:
+                    sentence_audio = SentenceAudio(self._plugins.tts)
+                    self.actor.prepare_sentence_with(sentence_audio.prepare)
                 self._speech.delegate = LiveKitSpeechOutput(
                     session,
+                    prefetched_audio=sentence_audio,
                     on_first_audio=self._speech.first_audio,
                     monotonic_seconds=observation.timeline.clock.monotonic_seconds,
                 )
@@ -393,7 +403,10 @@ class VoiceCall:
                 session.on("speech_created", observation.on_speech_created)
                 session.on("metrics_collected", observation.on_metrics)
                 self.bridge = LiveKitEventBridge(
-                    session, self.actor.submit, self.actor.prepare_reply
+                    session,
+                    self.actor.submit,
+                    self.actor.prepare_reply if self.settings.early_model_start else None,
+                    self.actor.discard_prepared_reply,
                 )
                 self.bridge.attach()
                 session.input.audio = audio_in
@@ -430,6 +443,8 @@ class VoiceCall:
             closers: list[tuple[str, Callable[[], Awaitable[None]]]] = [
                 ("call actor", self.actor.close),
             ]
+            if sentence_audio is not None:
+                closers.append(("sentence audio", sentence_audio.aclose))
             if self.session is not None:
                 closers.append(("voice session", self.session.aclose))
             closers.append(("call audio", self._audio.aclose))

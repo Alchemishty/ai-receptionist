@@ -249,3 +249,55 @@ async def test_screening_runs_with_its_turn_bound() -> None:
         harness.run(4)
         await harness.runner.join(JOIN_MS)
     assert screener.bound_turns == [4]
+
+
+@pytest.mark.parametrize("changed", [False, True])
+async def test_early_screen_only_releases_matching_committed_turn(changed: bool) -> None:
+    from collections.abc import Callable
+
+    from receptionist.brain.one_model import OneModel
+    from receptionist.core.models import Claims
+
+    model = FakeChatModel(structured={ModelRole.SCREENER: [screened(name="Rahul")]})
+    screener = await _screener(model, await _stores())
+    started: list[tuple[TranscriptLine, ...]] = []
+    sentence_calls: list[str] = []
+    drafted = asyncio.Event()
+    expected_speech = "How can I help?"
+
+    class ScriptedScreener:
+        one_model = OneModel()
+
+        async def screen(
+            self,
+            turn_index: int,
+            transcript: tuple[TranscriptLine, ...],
+            file: CallerFile,
+            confirmation: str | None,
+            prior: Claims | None,
+            on_sentence: Callable[[str], None] | None = None,
+        ) -> ev.ScreeningCompleted:
+            started.append(transcript)
+            if on_sentence is not None:
+                on_sentence(expected_speech)
+            drafted.set()
+            if changed and transcript == tuple(TURN):
+                await asyncio.Event().wait()
+            return await screener.screen(turn_index, transcript, file, confirmation, prior)
+
+    harness = _Harness(cast(Screener, ScriptedScreener()))
+    harness.runner.on_sentence = sentence_calls.append
+    file = caller_file()
+    committed = [TranscriptLine(Speaker.CALLER, "Rohan here", "en")] if changed else TURN
+    async with asyncio.TaskGroup() as group:
+        harness.runner.attach(group)
+        harness.runner.prepare(1, tuple(TURN), file, None)
+        await asyncio.wait_for(drafted.wait(), 1)
+        assert harness.events == []
+        assert sentence_calls == []
+        harness.runner.run(1, committed, file)
+        await harness.runner.join(JOIN_MS)
+    assert started == ([tuple(TURN), tuple(committed)] if changed else [tuple(TURN)])
+    assert sentence_calls == [expected_speech]
+    assert isinstance(harness.events[0], ev.ScreeningCompleted)
+    assert len(harness.events) == 1

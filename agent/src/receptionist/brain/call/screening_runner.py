@@ -10,7 +10,8 @@ cancelled screening reports nothing, so no result arrives for work the call has 
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 
 import structlog
 
@@ -33,15 +34,84 @@ BUG_STAGE = ScreenerStage.MATCH
 (a bug): there's no internal-error stage, and everything after extraction is matching."""
 
 
+@dataclass(frozen=True)
+class _ScreenInput:
+    turn_index: int
+    transcript: tuple[TranscriptLine, ...]
+    caller_file: CallerFile
+    pending_confirmation: str | None
+    prior: Claims | None
+    mode: str
+
+
+@dataclass
+class _EarlyScreen:
+    request: _ScreenInput
+    task: asyncio.Task[ScreeningCompleted | None] | None = None
+    sentence: str | None = None
+    claimed: bool = False
+
+
 class ScreeningRunner:
     def __init__(self, screener: Screener, submit: EventSink) -> None:
         self._screener = screener
         self._submit = submit
         self._group: asyncio.TaskGroup | None = None
+        self.on_sentence: Callable[[str], None] | None = None
+        self._early: _EarlyScreen | None = None
+        self._preparing: set[asyncio.Task[ScreeningCompleted | None]] = set()
         self._tasks: dict[int, asyncio.Task[None]] = {}  # until the task is done
 
     def attach(self, group: asyncio.TaskGroup) -> None:
         self._group = group
+
+    def prepare(
+        self,
+        turn_index: int,
+        transcript: tuple[TranscriptLine, ...],
+        caller_file: CallerFile,
+        prior: Claims | None,
+    ) -> None:
+        model = self._screener.one_model
+        if model is None or self._early is not None or self._group is None:
+            return
+        request = _ScreenInput(
+            turn_index, transcript, caller_file, None, prior, model.mode(caller_file)
+        )
+        early = _EarlyScreen(request)
+        task = self._group.create_task(self._prepare(early))
+        early.task = task
+        self._preparing.add(task)
+        task.add_done_callback(self._preparing.discard)
+        self._early = early
+        _log.info("early_screen_started", turn_index=turn_index)
+
+    def discard_prepared(self) -> None:
+        early, self._early = self._early, None
+        if early is not None and early.task is not None:
+            early.task.cancel()
+            _log.info("early_screen_discarded", turn_index=early.request.turn_index)
+
+    async def _prepare(self, early: _EarlyScreen) -> ScreeningCompleted | None:
+        def sentence_ready(sentence: str) -> None:
+            early.sentence = sentence
+            if early.claimed and self.on_sentence is not None:
+                self.on_sentence(sentence)
+
+        request = early.request
+        with bind_turn(request.turn_index):
+            try:
+                return await self._screener.screen(
+                    request.turn_index,
+                    request.transcript,
+                    request.caller_file,
+                    request.pending_confirmation,
+                    request.prior,
+                    sentence_ready if self.on_sentence is not None else None,
+                )
+            except Exception as error:
+                _log.info("early_screen_failed", error_type=type(error).__name__)
+                return None
 
     def run(
         self,
@@ -55,7 +125,29 @@ class ScreeningRunner:
             raise RuntimeError("ScreeningRunner.attach() must be called before run()")
         if turn_index in self._tasks:
             raise ValueError(f"turn {turn_index} is already being screened")
-        work = self._screen(turn_index, tuple(transcript), caller_file, pending_confirmation, prior)
+        early = self._early
+        if early is not None:
+            model = self._screener.one_model
+            request = _ScreenInput(
+                turn_index,
+                tuple(transcript),
+                caller_file,
+                pending_confirmation,
+                prior,
+                model.mode(caller_file) if model is not None else "",
+            )
+            if early.request == request:
+                self._early = None
+                early.claimed = True
+                if early.sentence is not None and self.on_sentence is not None:
+                    self.on_sentence(early.sentence)
+                _log.info("early_screen_reused", turn_index=turn_index)
+            else:
+                self.discard_prepared()
+                early = None
+        work = self._screen(
+            turn_index, tuple(transcript), caller_file, pending_confirmation, prior, early
+        )
         task = self._group.create_task(work)
         self._tasks[turn_index] = task
         task.add_done_callback(lambda _: self._forget(turn_index))
@@ -69,6 +161,7 @@ class ScreeningRunner:
 
     def cancel_all(self) -> None:
         """Stop every running screening (the call is closing); none of them reports."""
+        self.discard_prepared()
         for turn_index in list(self._tasks):
             self.cancel(turn_index)
 
@@ -78,7 +171,7 @@ class ScreeningRunner:
 
     async def join(self, timeout_ms: int) -> None:
         """Wait for every screening to end, bounded by `timeout_ms`."""
-        tasks = list(self._tasks.values())
+        tasks = [*self._tasks.values(), *self._preparing]
         if not tasks:
             return
         _, pending = await asyncio.wait(tasks, timeout=timeout_ms / 1000)
@@ -97,13 +190,19 @@ class ScreeningRunner:
         caller_file: CallerFile,
         pending_confirmation: str | None,
         prior: Claims | None,
+        early: _EarlyScreen | None,
     ) -> None:
         with bind_turn(turn_index):
             event: ScreeningCompleted | ScreeningFailed
             try:
-                event = await self._screener.screen(
-                    turn_index, transcript, caller_file, pending_confirmation, prior
-                )
+                result = await early.task if early is not None and early.task is not None else None
+                args = (turn_index, transcript, caller_file, pending_confirmation, prior)
+                if result is not None:
+                    event = result
+                elif self.on_sentence is not None:
+                    event = await self._screener.screen(*args, self.on_sentence)
+                else:
+                    event = await self._screener.screen(*args)
             except ScreenerError as error:
                 _log.warning("screening_failed", stage=error.stage.value)
                 event = ScreeningFailed(turn_index, ScreenerFailure(error.stage))

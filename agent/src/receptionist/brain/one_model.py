@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 
 import httpx
@@ -13,6 +13,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from receptionist.brain.llm_schemas import SparseClaimUpdate
 from receptionist.brain.ports.storage import Speaker
+from receptionist.brain.sentences import SentenceChunker
 from receptionist.brain.transcript import TranscriptLine
 from receptionist.core.call.turn_plan import TurnAction, TurnPlan
 from receptionist.core.models import CallerFile, Claims, PurposeCategory
@@ -89,13 +90,21 @@ class ModelTurn(BaseModel):
     immediate_danger: bool
 
 
+_SPEECH_FIELD = re.compile(r'^\s*\{\s*"speech"\s*:\s*"((?:[^"\\]|\\.)*)')
+
+
 class OneModel:
+    @staticmethod
+    def mode(caller_file: CallerFile) -> str:
+        return effective_mode(caller_file.owner, datetime.now(UTC)).value
+
     async def propose(
         self,
         transcript: Sequence[TranscriptLine],
         caller_file: CallerFile,
         prior: Claims | None,
         timeout: float,
+        on_sentence: Callable[[str], None] | None = None,
     ) -> tuple[TurnPlan, Claims]:
         contact = caller_file.contact
         mode = effective_mode(caller_file.owner, datetime.now(UTC))
@@ -115,33 +124,66 @@ class OneModel:
         key = os.environ.get("OPENAI_API_KEY")
         if not key:
             raise RuntimeError("OPENAI_API_KEY is required for the one-model cascade")
-        async with httpx.AsyncClient(timeout=timeout) as client:
-            response = await client.post(
-                "https://api.openai.com/v1/chat/completions",
-                headers={"Authorization": f"Bearer {key}"},
-                json={
-                    "model": os.environ.get("RECEPTIONIST_TURN_MODEL", "gpt-5.4-mini"),
-                    "reasoning_effort": "none",
-                    "max_completion_tokens": 400,
-                    "messages": [
-                        {
-                            "role": "system",
-                            "content": PROMPT + "\nOwner context: " + json.dumps(context),
-                        },
-                        {"role": "user", "content": json.dumps(history, ensure_ascii=False)},
-                    ],
-                    "response_format": {
-                        "type": "json_schema",
-                        "json_schema": {
-                            "name": "receptionist_turn",
-                            "strict": True,
-                            "schema": ModelTurn.model_json_schema(),
-                        },
-                    },
+        body = {
+            "model": os.environ.get("RECEPTIONIST_TURN_MODEL", "gpt-5.4-mini"),
+            "reasoning_effort": "none",
+            "max_completion_tokens": 400,
+            "messages": [
+                {
+                    "role": "system",
+                    "content": PROMPT + "\nOwner context: " + json.dumps(context),
                 },
-            )
-            response.raise_for_status()
-        answer = ModelTurn.model_validate_json(response.json()["choices"][0]["message"]["content"])
+                {"role": "user", "content": json.dumps(history, ensure_ascii=False)},
+            ],
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {
+                    "name": "receptionist_turn",
+                    "strict": True,
+                    "schema": ModelTurn.model_json_schema(),
+                },
+            },
+        }
+        url = "https://api.openai.com/v1/chat/completions"
+        headers = {"Authorization": f"Bearer {key}"}
+        async with httpx.AsyncClient(timeout=timeout, headers=headers) as client:
+            if on_sentence is None:
+                response = await client.post(url, json=body)
+                response.raise_for_status()
+                raw = response.json()["choices"][0]["message"]["content"]
+            else:
+                raw = ""
+                consumed = 0
+                chunker = SentenceChunker()
+                sent = False
+                async with client.stream("POST", url, json={**body, "stream": True}) as response:
+                    response.raise_for_status()
+                    async for line in response.aiter_lines():
+                        if not line.startswith("data: "):
+                            continue
+                        if line == "data: [DONE]":
+                            break
+                        choices = json.loads(line[6:])["choices"]
+                        if not choices:
+                            continue
+                        raw += choices[0]["delta"].get("content") or ""
+                        if sent or not (match := _SPEECH_FIELD.match(raw)):
+                            continue
+                        try:
+                            speech = json.loads('"' + match[1] + '"')
+                        except ValueError:  # a JSON escape may span chunks
+                            continue
+                        # Wait for a complete escaped Unicode character.
+                        if any(0xD800 <= ord(char) <= 0xDFFF for char in speech):
+                            continue
+                        sentences = chunker.feed(speech[consumed:])
+                        consumed = len(speech)
+                        if raw[match.end() :].startswith('"'):
+                            sentences.extend(chunker.flush())
+                        if sentences:
+                            on_sentence(sentences[0])
+                            sent = True
+        answer = ModelTurn.model_validate_json(raw)
         caller_lines = [line for line in transcript if line.speaker is Speaker.CALLER]
         latest = caller_lines[-1]
         evidence = next(
