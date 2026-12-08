@@ -41,7 +41,7 @@ def eval_seed() -> EvalSeed:
         pronoun_object="her",
         assistant_name="",
         mode=OwnerMode.NORMAL,
-        delivery_instructions="Ask the caller to leave the package at the front desk.",
+        delivery_instructions="Please leave the package at the front desk.",
         delivery_faq="Office is on the 4th floor, Tower B. Parking in basement level 2.",
     )
 
