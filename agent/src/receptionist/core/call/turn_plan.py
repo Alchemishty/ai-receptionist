@@ -38,6 +38,7 @@ class CallerRequest(StrEnum):
 class DeliveryLocation(StrEnum):
     UNCHANGED = "unchanged"
     BLOCKED = "blocked"
+    HANDOFF_UNAVAILABLE = "handoff_unavailable"
     AVAILABLE = "available"
 
 
@@ -49,6 +50,8 @@ class ConversationState:
     request_quote: str = ""
     location_blocked: bool = False
     location_quote: str = ""
+    delivery_handoff_blocked: bool = False
+    delivery_address_check_heard: bool = False
     delivery_known: bool = False
     needs_owner_now: bool = False
     urgency_quote: str = ""

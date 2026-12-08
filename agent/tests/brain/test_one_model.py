@@ -231,3 +231,62 @@ async def test_message_turn_references_use_caller_text_and_preserve_consent(
     if latest == "Yes.":
         assert plan.action is TurnAction.CONTINUE
         assert plan.speech == "What would you like me to pass on?"
+
+
+@pytest.mark.parametrize(
+    ("latest", "heard", "location", "blocked", "escalates"),
+    [
+        ("Which building?", "Leave it at the front desk.", "handoff_unavailable", True, False),
+        (
+            "Which building?",
+            "Please check the delivery address in your app.",
+            "blocked",
+            True,
+            True,
+        ),
+        ("There is no front desk.", "Leave it at the front desk.", "unchanged", True, True),
+        ("Sorry, can you repeat that?", "Leave it at the front desk.", "unchanged", False, False),
+    ],
+)
+async def test_delivery_escalation_requires_a_blocked_handoff(
+    monkeypatch, latest, heard, location, blocked, escalates
+):
+    def complete(request: httpx.Request) -> httpx.Response:
+        answer = {
+            "speech": "One moment.",
+            "action": "dropoff" if not blocked else "ring",
+            "purpose": "delivery",
+            "evidence": latest,
+            "reason": "legitimate",
+            "reason_quote": latest,
+            "request": "none",
+            "request_quote": "",
+            "location": location,
+            "location_quote": latest if location != "unchanged" else "",
+            "needs_owner_now": False,
+            "urgency_quote": "",
+            "message_turns": [],
+            "message_consent": "unchanged",
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
+
+    client = httpx.AsyncClient
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(**kw, transport=httpx.MockTransport(complete))
+    )
+    plan, _ = await OneModel().propose(
+        [TranscriptLine(Speaker.AGENT, heard, "en"), TranscriptLine(Speaker.CALLER, latest, "en")],
+        caller_file(),
+        None,
+        1,
+        conversation=ConversationState(delivery_known=True),
+    )
+    assert plan.conversation is not None
+    assert plan.conversation.location_blocked is blocked
+    assert plan.conversation.delivery_handoff_blocked is escalates
+    if latest == "Which building?" and not escalates:
+        assert plan.action is TurnAction.CONTINUE
+        assert "check the delivery address" in plan.speech
+    if not blocked:
+        assert plan.action is TurnAction.DROPOFF

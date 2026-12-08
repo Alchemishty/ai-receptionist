@@ -1,5 +1,7 @@
 from dataclasses import replace
 
+import pytest
+
 from receptionist.core.call import events as ev
 from receptionist.core.call.commands import FixedSpeech, RingOwner, Speak
 from receptionist.core.call.turn_plan import (
@@ -9,9 +11,9 @@ from receptionist.core.call.turn_plan import (
     TurnAction,
     TurnPlan,
 )
-from receptionist.core.models import OwnerMode
+from receptionist.core.models import OwnerMode, RuleAction, RuleScope
 from tests.core.call.driver import STRONG_NUMBER_MATCH, Call, only
-from tests.core.factories import OWNER, caller_file, claims
+from tests.core.factories import OWNER, caller_file, claims, rule
 
 
 def test_turn_plan_speaks_directly():
@@ -158,4 +160,61 @@ def test_continue_cannot_promise_a_message_or_invent_a_dropoff():
     )
     commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
     assert only(commands, Speak).content == FixedSpeech("Would you like to leave a message?")
+    assert call.state.phase.message is None
+
+
+@pytest.mark.parametrize(
+    ("mode", "rule_action", "rings"),
+    [
+        (OwnerMode.NORMAL, None, True),
+        (OwnerMode.BUSY, None, True),
+        (OwnerMode.DND, None, False),
+        (OwnerMode.NORMAL, RuleAction.NEVER_RING, False),
+        (OwnerMode.BUSY, RuleAction.TAKE_MESSAGE, False),
+    ],
+)
+def test_unavailable_delivery_location_rings_only_when_policy_allows(mode, rule_action, rings):
+    call = Call()
+    rules = (rule(RuleScope.NUMBER, rule_action),) if rule_action else ()
+    call.answer(replace(caller_file(owner=replace(OWNER, mode=mode)), number_rules=rules))
+    correction = "There is no front desk here."
+    call.turn(correction)
+    conversation = ConversationState(
+        delivery_known=True,
+        location_blocked=True,
+        delivery_handoff_blocked=True,
+        location_quote=correction,
+    )
+    plan = TurnPlan("I'll ask the owner.", TurnAction.CONTINUE, "", conversation)
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    if rings:
+        assert only(commands, RingOwner).card.purpose_line == correction
+    else:
+        assert not any(isinstance(c, RingOwner) for c in commands)
+        assert "leave a message" in only(commands, Speak).content.text
+    assert call.state.phase.message is None
+
+
+def test_unanswered_delivery_escalation_offers_message_without_saving_or_reringing():
+    call = Call()
+    call.answer(caller_file())
+    correction = "There is no front desk here."
+    call.turn(correction)
+    conversation = ConversationState(
+        delivery_known=True,
+        location_blocked=True,
+        delivery_handoff_blocked=True,
+        location_quote=correction,
+    )
+    plan = TurnPlan("", TurnAction.RING, correction, conversation)
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert any(isinstance(c, RingOwner) for c in commands)
+    call.finish_current()
+    commands = call.fire(ev.TimerName.HANDOFF_TIMEOUT)
+    assert "leave a message" in only(commands, Speak).content.text
+    assert call.state.phase.message is None
+    call.finish_current()
+    call.turn("There still is no front desk.")
+    commands = call.send(ev.ScreeningCompleted(1, claims(), STRONG_NUMBER_MATCH, plan))
+    assert not any(isinstance(c, RingOwner) for c in commands)
     assert call.state.phase.message is None

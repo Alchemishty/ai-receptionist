@@ -222,6 +222,7 @@ class PhaseState:
     decisions_made: int = 0
     screener_failures: int = 0
     handoff_declined: bool = False
+    delivery_escalation_attempted: bool = False
     latest_turn_index: int = -1
     running_screenings: frozenset[int] = frozenset()
     unscreened_turns: tuple[tuple[int, str], ...] = ()  # final caller text pending extraction

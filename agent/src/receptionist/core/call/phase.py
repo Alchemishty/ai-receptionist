@@ -816,12 +816,46 @@ def _on_screening(out: PhaseOutput, event: ScreeningCompleted, context: _Context
     )
     out = out.with_phase(phase)
     if phase.phase is Phase.AFTER_HOLD:
+        if (
+            phase.delivery_escalation_attempted
+            and event.plan is not None
+            and event.plan.conversation is not None
+        ):
+            if (
+                event.plan.action is TurnAction.SAVE_MESSAGE
+                and event.plan.conversation.message_consent
+                and event.plan.evidence
+            ):
+                return _apply_turn_plan(
+                    out.with_phase(replace(phase, phase=Phase.SCREENING)), event, context
+                )
+            out = out.with_phase(replace(phase, conversation=event.plan.conversation))
         return _decide_after_hold(out, event.turn_index, context)
     if event.plan is not None:
         return _apply_turn_plan(out, event, context)
     if _closes_wrap_up(phase, event):
         return _decide(out, event.turn_index, context, force_speak=True, acknowledged=True)
     return _decide(out, event.turn_index, context, force_speak=True)
+
+
+def _delivery_escalation(plan: TurnPlan) -> bool:
+    conversation = plan.conversation
+    return (
+        conversation is not None
+        and conversation.delivery_known
+        and conversation.reason is not CallerReason.SALES
+        and (
+            (
+                conversation.location_blocked
+                and conversation.delivery_handoff_blocked
+                and bool(conversation.location_quote)
+            )
+            or (
+                conversation.reason is CallerReason.OWNER_DELIVERY_BLOCKER
+                and bool(conversation.reason_quote)
+            )
+        )
+    )
 
 
 def _authorize_model_action(
@@ -902,6 +936,15 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
     rules = rules_for_call(policy_input)
     immediate_danger = concrete_emergency(event.claim)
     action = _authorize_model_action(plan, caller, policy_input.mode, phase.outcome is Route.HANDLE)
+    delivery_escalation = _delivery_escalation(plan)
+    if delivery_escalation and action not in (TurnAction.SAVE_MESSAGE, TurnAction.DECLINE):
+        if (
+            policy_input.mode in (OwnerMode.NORMAL, OwnerMode.BUSY)
+            and not phase.delivery_escalation_attempted
+        ):
+            action = TurnAction.RING
+        else:
+            action = TurnAction.CONTINUE
     if plan.conversation is not None:
         phase = replace(phase, conversation=plan.conversation)
         out = out.with_phase(phase)
@@ -921,6 +964,7 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         rules.action is RuleAction.ALWAYS_RING
         and not caller.is_degraded
         and not policy_input.decline_hold_active
+        and not (delivery_escalation and phase.delivery_escalation_attempted)
     ):
         action = TurnAction.RING
     elif action is TurnAction.RING and (
@@ -957,6 +1001,12 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         )
     ):
         speech = _turn_recovery(plan, phase.language, True)
+    if (
+        delivery_escalation
+        and action is TurnAction.CONTINUE
+        and (not phase.conversation.message_offer_heard or phase.conversation.message_consent)
+    ):
+        speech = _delivery_message_offer(phase.language, phase.conversation.message_consent)
     actions: tuple[RingOwnerAction | EndCallAction | SaveMessageAction, ...] = ()
     route = phase.outcome
     ending: Resolution | None = None
@@ -1039,10 +1089,23 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
     )
     out = out.emit(Persist(record))
     if action is TurnAction.RING:
-        out = _start_hold(out, None, context, plan.evidence or None)
+        card_line = (
+            phase.conversation.location_quote or phase.conversation.reason_quote
+            if delivery_escalation
+            else plan.evidence
+        )
+        if delivery_escalation:
+            out = out.with_phase(replace(out.phase, delivery_escalation_attempted=True))
+        out = _start_hold(out, None, context, card_line or None)
         # Ring status comes from the runtime; it never plays a model assertion that the
         # owner answered before receiving OwnerAnswered.
         speech = context.lines.for_goal(directive.goal) if context.lines else speech
+        if delivery_escalation:
+            speech = (
+                "एक पल, मैं देखती हूँ कि डिलीवरी लेने वाले मदद कर सकते हैं।"
+                if is_hindi(phase.language)
+                else "Let me check if the recipient can help with this delivery."
+            )
     if ending is not None:
         return _start_ending(out, directive, ending, context, speech=speech)
     return out.say(
@@ -1274,11 +1337,35 @@ def _decide(
     return out
 
 
+def _delivery_message_offer(language: str, consent: bool) -> str:
+    if consent:
+        return "मैं क्या संदेश दूँ?" if is_hindi(language) else "What would you like me to pass on?"
+    return (
+        "मैं अभी आपको जोड़ नहीं सकती। क्या आप डिलीवरी के बारे में संदेश छोड़ना चाहेंगे?"
+        if is_hindi(language)
+        else "I can't connect you right now. Would you like to leave a message about the delivery?"
+    )
+
+
 def _decide_after_hold(out: PhaseOutput, turn_index: int, context: _Context) -> PhaseOutput:
     """The hold ended without connecting: decide the message flow, then screen any turn
     that arrived meanwhile."""
     out = out.with_phase(replace(out.phase, phase=Phase.SCREENING))
-    out = _decide(out, turn_index, context, force_speak=True, after_hold=True)
+    if out.phase.delivery_escalation_attempted:
+        out = out.say(
+            SpeechRequest(
+                FixedSpeech(
+                    _delivery_message_offer(
+                        out.phase.language, out.phase.conversation.message_consent
+                    )
+                ),
+                UtteranceKind.DIRECTIVE,
+                Goal.TAKE_MESSAGE,
+                context.event.event_id,
+            )
+        )
+    else:
+        out = _decide(out, turn_index, context, force_speak=True, after_hold=True)
     if out.phase.phase is not Phase.SCREENING:
         return out
     out = _arm_silence(out, armed=True)

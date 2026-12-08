@@ -35,9 +35,26 @@ DELIVERY = re.compile(
     r"डिलीवरी|कूरियर|पार्सल|स्विगी",
     re.I,
 )
-LOCATION_PROBLEM = re.compile(
-    r"\b(?:which building|wrong building|no (?:front desk|reception))\b|"
-    r"कौन[ -]?सी बिल्डिंग|रिसेप्शन नहीं",
+BUILDING_QUESTION = re.compile(
+    r"\bwhich building\b|कौन[ -]?सी बिल्डिंग",
+    re.I,
+)
+UNAVAILABLE_HANDOFF = re.compile(
+    r"\b(?:wrong building|no (?:front desk|reception)|(?:front desk|reception|security) "
+    r"(?:is closed|is unavailable|won't accept|will not accept|refused)|"
+    r"(?:cannot|can't) (?:get in|enter|access the building))\b|"
+    r"(?:रिसेप्शन|फ्रंट डेस्क) (?:नहीं|बंद)|अंदर नहीं जा",
+    re.I,
+)
+OWNER_ONLY_DELIVERY = re.compile(
+    r"\botp\b|\bverification code\b|\bhandover\b|\bhand(?: it)? to (?:her|him|them)\b|"
+    r"\bpayment\b|ओटीपी|हाथ में|भुगतान",
+    re.I,
+)
+ADDRESS_CHECK = re.compile(
+    r"(?:check|verify|confirm).{0,40}(?:order|delivery).{0,25}(?:address|details)|"
+    r"(?:check|verify|confirm).{0,25}address.{0,25}(?:order|app)|"
+    r"(?:ऑर्डर|ऐप).{0,35}(?:पता|एड्रेस).{0,20}(?:देख|चेक|जाँच)",
     re.I,
 )
 COURIER_ROLE_REVERSAL = re.compile(
@@ -157,13 +174,15 @@ DELIVERY_GUIDANCE = """
 Delivery-specific rules:
 - You are the recipient's receptionist. The caller is the courier. Never ask where you
   should leave the order. "Delivery for Mira" is sufficient to offer approved drop-off.
-- A question about which building, an unavailable or refusing desk, or another unresolved
-  location problem blocks dropoff. If they ask which building, say you cannot verify it and
-  suggest checking the order once. If they say there is no desk, acknowledge that and offer a
-  message. Do not repeat an address check already suggested. A location question alone
-  does not need an owner ring. Never confirm a building or invent a substitute drop-off.
-- With a current owner-only OTP or handover obstacle choose owner_delivery_blocker and ring in
-  Normal or Busy. Quote the obstacle. Never share a code. In DND offer a message.
+- On the first unclear building question, use continue and suggest checking the order
+  address. Mark location blocked, without assuming the approved front desk is unusable.
+- An unavailable, missing, closed or refusing desk, an access problem, or the same location
+  confusion after the caller heard an address check means the live handoff cannot proceed.
+  Mark location handoff_unavailable with a quote from the latest turn, and choose ring in
+  Normal or Busy. Explain the blockage briefly. Never guess an address or another drop-off.
+  In DND, offer a message. A request to repeat an instruction is not a failed handoff.
+- For an owner-only OTP or required handover blocker choose owner_delivery_blocker and ring
+  in Normal or Busy. Quote the obstacle and never share a code. In DND offer a message.
 - Otherwise give dropoff as soon as the current delivery is clear, including "Swiggy delivery"
   or "Where should I leave it?" A request to repeat can use dropoff again if the desk is usable.
   Use a quote from the latest turn, leave speech empty, and let the runtime read the instruction.
@@ -315,6 +334,7 @@ class OneModel:
                             on_sentence(sentences[0])
                             sent = True
         answer = ModelTurn.model_validate_json(raw)
+        delivery = delivery or answer.purpose is PurposeCategory.DELIVERY
 
         def heard(quote: str) -> str:
             quote = quote.strip().strip('“”"')
@@ -339,10 +359,41 @@ class OneModel:
             urgency_quote = ""
         location_quote = grounded_quote(answer.location_quote, latest.text)
         location_blocked = previous.location_blocked
-        if location_quote and answer.location is not DeliveryLocation.UNCHANGED:
-            location_blocked = answer.location is DeliveryLocation.BLOCKED
-        if delivery and LOCATION_PROBLEM.search(latest.text):
-            location_blocked, location_quote = True, latest.text
+        handoff_blocked = previous.delivery_handoff_blocked
+        address_check_heard = previous.delivery_address_check_heard or (
+            delivery and bool(ADDRESS_CHECK.search(last_reply))
+        )
+        building_question = delivery and bool(BUILDING_QUESTION.search(latest.text))
+        unavailable_handoff = delivery and bool(UNAVAILABLE_HANDOFF.search(latest.text))
+        first_building_question = (
+            building_question
+            and not address_check_heard
+            and not unavailable_handoff
+            and not handoff_blocked
+            and not OWNER_ONLY_DELIVERY.search(latest.text)
+        )
+        if delivery and location_quote and answer.location is not DeliveryLocation.UNCHANGED:
+            location_blocked = answer.location is not DeliveryLocation.AVAILABLE
+            handoff_blocked = answer.location is DeliveryLocation.HANDOFF_UNAVAILABLE or (
+                handoff_blocked and location_blocked
+            )
+        if first_building_question:
+            location_blocked, handoff_blocked, location_quote = True, False, latest.text
+        if unavailable_handoff or (
+            address_check_heard
+            and (
+                building_question
+                or (location_quote and answer.location is DeliveryLocation.BLOCKED)
+            )
+        ):
+            location_blocked, handoff_blocked, location_quote = True, True, latest.text
+        if (
+            reason is CallerReason.OWNER_DELIVERY_BLOCKER
+            and location_blocked
+            and not handoff_blocked
+            and not OWNER_ONLY_DELIVERY.search(reason_quote)
+        ):
+            reason = CallerReason.LEGITIMATE
         callback = CALLBACK_REQUEST.fullmatch(latest.text.strip())
         latest_consent_quote = grounded_quote(answer.request_quote, latest.text)
         bare_acceptance = bool(BARE_ACCEPTANCE.fullmatch(latest.text.strip()))
@@ -379,8 +430,10 @@ class OneModel:
             ),
             request_quote=callback[0] if callback else request_quote,
             location_blocked=location_blocked,
-            location_quote=location_quote or previous.location_quote,
-            delivery_known=delivery or answer.purpose is PurposeCategory.DELIVERY,
+            location_quote=(location_quote or previous.location_quote) if location_blocked else "",
+            delivery_handoff_blocked=handoff_blocked,
+            delivery_address_check_heard=address_check_heard and location_blocked,
+            delivery_known=delivery,
             needs_owner_now=bool(urgency_quote),
             urgency_quote=urgency_quote,
             source_turn=turn_index,
@@ -410,6 +463,15 @@ class OneModel:
             .to_claims(None)
         )
         speech, action = answer.speech.strip(), answer.action
+        if first_building_question and (
+            action is not TurnAction.CONTINUE or not ADDRESS_CHECK.search(speech)
+        ):
+            action = TurnAction.CONTINUE
+            speech = (
+                "मैं बिल्डिंग की पुष्टि नहीं कर सकती। कृपया ऐप में डिलीवरी का पता देख लें।"
+                if latest.language == "hi"
+                else "I can't confirm the building. Please check the delivery address in your app."
+            )
         message_turn_ids: tuple[int, ...] = ()
         if (
             action is TurnAction.CONTINUE
