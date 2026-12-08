@@ -260,6 +260,8 @@ def phase_on_event(
         case CallerSpeechStarted():
             return _cancel_timers(out, (TimerName.SCREENING_WAIT,))
         case CallerSpeechEnded(without_words=True):
+            if (paused := out.phase.paused_screening) is not None:
+                return _on_screening(out, paused, replace(context, event=paused))
             return _resume_greeting(out, event, context)
         case CallerTurnFinal():
             return _on_turn(out, event, context)
@@ -515,7 +517,9 @@ def _on_turn(out: PhaseOutput, event: CallerTurnFinal, context: _Context) -> Pha
         return out
     # Even a filler is a caller turn for language retention (D5). It need not create
     # a screening or reply to establish the language of the next unmarked turn.
-    phase = replace(phase, language=turn_language(event.language, phase.language))
+    phase = replace(
+        phase, language=turn_language(event.language, phase.language), paused_screening=None
+    )
     out = out.with_phase(phase)
     if phase.awaiting_opening_reply and not is_filler(event.text):
         phase = replace(phase, awaiting_opening_reply=False, greeting_unheard=None)
@@ -788,8 +792,11 @@ def _on_screening(out: PhaseOutput, event: ScreeningCompleted, context: _Context
     acts = (phase.phase is Phase.SCREENING and event.turn_index >= phase.latest_turn_index) or (
         phase.phase is Phase.AFTER_HOLD and event.turn_index == phase.hold_turn
     )
-    if not acts or (event.plan is not None and out.state.floor.speaker is Speaker.CALLER):
+    if not acts:
         return out.with_phase(phase)  # recorded only (D5; frozen while holding)
+    if event.plan is not None and out.state.floor.speaker is Speaker.CALLER:
+        return out.with_phase(replace(phase, paused_screening=event))
+    phase = replace(phase, paused_screening=None)
     phase = replace(
         phase,
         claims_history=(*phase.claims_history, event.claim),
@@ -872,6 +879,14 @@ def _authorize_model_action(
         or "family" in contact.tags
         or (contact.relationship or "").casefold() in {"family", "immediate family"}
     )
+    if (
+        reason is CallerReason.LEGITIMATE
+        and request is CallerRequest.SPEAK
+        and conversation.reason_quote
+        and conversation.request_quote
+        and (mode is OwnerMode.NORMAL or (mode is OwnerMode.BUSY and conversation.needs_owner_now))
+    ):
+        return TurnAction.RING
     match plan.action:
         case TurnAction.RING:
             if reason is CallerReason.EMERGENCY:
@@ -889,7 +904,12 @@ def _authorize_model_action(
             ):
                 return TurnAction.RING
         case TurnAction.SAVE_MESSAGE:
-            if reason is not CallerReason.SALES and conversation.message_consent and plan.evidence:
+            if (
+                reason is not CallerReason.SALES
+                and request is not CallerRequest.SPEAK
+                and conversation.message_consent
+                and plan.evidence
+            ):
                 return TurnAction.SAVE_MESSAGE
         case TurnAction.DECLINE:
             if reason is CallerReason.SALES:
@@ -946,7 +966,10 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         else:
             action = TurnAction.CONTINUE
     if plan.conversation is not None:
-        phase = replace(phase, conversation=plan.conversation)
+        conversation = plan.conversation
+        if conversation.request is CallerRequest.SPEAK:
+            conversation = replace(conversation, message_consent=False)
+        phase = replace(phase, conversation=conversation)
         out = out.with_phase(phase)
 
     def message_instead() -> TurnAction:
@@ -1089,11 +1112,9 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
     )
     out = out.emit(Persist(record))
     if action is TurnAction.RING:
-        card_line = (
-            phase.conversation.location_quote or phase.conversation.reason_quote
-            if delivery_escalation
-            else plan.evidence
-        )
+        card_line = phase.conversation.reason_quote or plan.evidence
+        if delivery_escalation:
+            card_line = phase.conversation.location_quote or card_line
         if delivery_escalation:
             out = out.with_phase(replace(out.phase, delivery_escalation_attempted=True))
         out = _start_hold(out, None, context, card_line or None)
@@ -1861,8 +1882,12 @@ def call_ended(
             number_known=number is not None,
             facts_missing="memory" in missing,
             had_grant=memory is not None and memory.forward_grant is not None,
-            # A doorstep blocker authorizes this ring while that delivery is in progress.
-            reached_ring=phase.reached_ring and not phase.delivery_escalation_attempted,
+            # A turn-plan ring may have no policy score to retain for a future callback.
+            reached_ring=(
+                phase.reached_ring
+                and phase.importance is not None
+                and not phase.delivery_escalation_attempted
+            ),
             hold_end=phase.hold_end,
             last_risk_high=is_high_risk(last_risk, phase.claims, config),
             importance=phase.importance,

@@ -81,7 +81,31 @@ CALLBACK_REQUEST = re.compile(
 )
 _log = structlog.get_logger()
 BARE_ACCEPTANCE = re.compile(r"^(?:yes|sure|okay|ok|yeah|हाँ|हां|जी|ठीक है)[.?!।]*$", re.I)
+ACCEPTANCE_PREFIX = re.compile(r"^(?:yes|sure|okay|ok|yeah|हाँ|हां|जी|ठीक है)[,।.! ]+", re.I)
 BARE_REFUSAL = re.compile(r"^(?:no(?: thanks)?|नहीं(?: धन्यवाद)?)[.?!।]*$", re.I)
+
+LIVE_TRANSFER = re.compile(
+    r"\b(?:connect me|put me through|can i (?:speak|talk) (?:to|with))\b|"
+    r"(?:मेरी बात.{0,35}(?:करवा|करा)|मुझे.{0,30}(?:से जोड़|से बात करवा))",
+    re.I,
+)
+MESSAGE_REQUEST = re.compile(
+    r"\b(?:leave|take) (?:a |my )?message\b|"
+    r"\b(?:please |can you |could you )(?:tell|ask|let) (?:her|him|them|meera)\b|"
+    r"(?:संदेश|मैसेज) (?:छोड़|ले)|(?:उन्हें|उनको|उसे|मीरा को) (?:बता|बोल|कह)",
+    re.I,
+)
+ADDRESS_MISMATCH = re.compile(
+    r"\b(?:(?:order|address|app).{0,60}(?:says|shows|lists).{1,60}"
+    r"but (?:i(?:'m| am)|we(?:'re| are)|this is)|"
+    r"(?:address|location).{0,25}(?:does not|doesn't) match)\b|"
+    r"(?:ऐप|ऑर्डर|पता).{1,60}(?:लेकिन|पर) मैं",
+    re.I,
+)
+REPEAT_DIRECTIONS = re.compile(
+    r"\b(?:repeat|say (?:that|it) again|didn.t (?:hear|catch))\b|समझा नहीं|फिर से बताइ",
+    re.I,
+)
 
 TRANSFER_ALTERNATIVE = re.compile(
     r"\bor\b.{0,75}(?:connect|put you through|see if .{0,20}available)|"
@@ -125,9 +149,12 @@ not repeat a question or give the same advice when the caller has supplied new i
 
 Choose the caller's reason and request separately. Keep a previously stated reason or live
 request if it still applies after a clarification. Withdraw it if the caller corrects it or
-changes their request. A name or claimed relationship never verifies the number.
+changes their request. Copy reason_quote and request_quote verbatim in the caller's
+language, including Hindi and mixed Hindi-English. Do not translate or paraphrase quotes.
+A name or claimed relationship never verifies the number.
 - Classify a specific genuine matter as legitimate, even for an unknown caller, for example
-  a clinic following up after surgery or a contractor asking about a repair. If they asked
+  a clinic following up after surgery, a contractor asking about a repair, or a business
+  returning an inquiry the owner made about a specific event. If they asked
   to speak live (or answered why after asking to speak), choose ring immediately in Normal
   mode. "I need to speak to her about the documents for her tax return" is both a specific
   reason and a live request. Do not ask whether they want to be connected again. No
@@ -162,6 +189,8 @@ changes their request. A name or claimed relationship never verifies the number.
 For reason_quote, request_quote and evidence, copy the exact necessary words from caller
 turns without wrapping quotes. For a message, request_quote is the request or acceptance.
 For ring, reason_quote explains why and request_quote shows the caller asked to speak.
+Set reason_turn to the caller turn ID that states the concrete reason, or null if unknown.
+Choose the turn explaining why they called, even when the request to connect came later.
 Use empty strings for unknown or inapplicable quotes.
 For location changes use location_quote from the latest caller turn. If no new location
 information was given, use unchanged. Treat corrections and denials as meaningful.
@@ -178,7 +207,8 @@ Delivery-specific rules:
   address. Mark location blocked, without assuming the approved front desk is unusable.
 - An unavailable, missing, closed or refusing desk, an access problem, or the same location
   confusion after the caller heard an address check means the live handoff cannot proceed.
-  Mark location handoff_unavailable with a quote from the latest turn, and choose ring in
+  An explicitly reported mismatch between the order address and the caller's location is
+  already a blocker. Mark location handoff_unavailable and quote the latest turn. Choose ring in
   Normal or Busy. Explain the blockage briefly. Never guess an address or another drop-off.
   In DND, offer a message. A request to repeat an instruction is not a failed handoff.
 - For an owner-only OTP or required handover blocker choose owner_delivery_blocker and ring
@@ -206,6 +236,7 @@ class ModelTurn(BaseModel):
     evidence: str = Field(max_length=500)
     reason: CallerReason
     reason_quote: str
+    reason_turn: int | None
     request: CallerRequest
     request_quote: str
     location: DeliveryLocation
@@ -348,6 +379,12 @@ class OneModel:
             )
 
         reason_quote = heard(answer.reason_quote)
+        if not reason_quote and answer.reason is CallerReason.LEGITIMATE:
+            source = visible.get(answer.reason_turn) if answer.reason_turn is not None else None
+            if source is not None and source.speaker is Speaker.CALLER:
+                text = source.text.strip()
+                if len(text.split()) >= 4 and not LIVE_TRANSFER.fullmatch(text.rstrip(".?!।")):
+                    reason_quote = text
         request_quote = heard(answer.request_quote)
         reason = answer.reason if reason_quote else CallerReason.UNCLEAR
         if reason is CallerReason.LEGITIMATE and VAGUE_REASON.fullmatch(
@@ -364,7 +401,9 @@ class OneModel:
             delivery and bool(ADDRESS_CHECK.search(last_reply))
         )
         building_question = delivery and bool(BUILDING_QUESTION.search(latest.text))
-        unavailable_handoff = delivery and bool(UNAVAILABLE_HANDOFF.search(latest.text))
+        unavailable_handoff = delivery and bool(
+            UNAVAILABLE_HANDOFF.search(latest.text) or ADDRESS_MISMATCH.search(latest.text)
+        )
         first_building_question = (
             building_question
             and not address_check_heard
@@ -396,6 +435,7 @@ class OneModel:
             reason = CallerReason.LEGITIMATE
         callback = CALLBACK_REQUEST.fullmatch(latest.text.strip())
         latest_consent_quote = grounded_quote(answer.request_quote, latest.text)
+        transfer = LIVE_TRANSFER.search(latest.text)
         bare_acceptance = bool(BARE_ACCEPTANCE.fullmatch(latest.text.strip()))
         consent = previous.message_consent
         if BARE_REFUSAL.fullmatch(latest.text.strip()) or (
@@ -405,18 +445,21 @@ class OneModel:
         elif (
             callback
             or (
-                bare_acceptance
+                (bare_acceptance or ACCEPTANCE_PREFIX.match(latest.text.strip()))
                 and MESSAGE_OFFER.search(last_reply)
                 and not TRANSFER_ALTERNATIVE.search(last_reply)
             )
             or (
                 not bare_acceptance
                 and answer.message_consent is MessageConsent.ACCEPTED
-                and latest_consent_quote
+                and answer.request is not CallerRequest.SPEAK
+                and MESSAGE_REQUEST.search(latest_consent_quote)
             )
         ):
             consent = True
-        elif answer.request is CallerRequest.SPEAK and latest_consent_quote:
+        if not callback and (
+            transfer or (answer.request is CallerRequest.SPEAK and latest_consent_quote)
+        ):
             consent = False
         conversation = ConversationState(
             reason=reason,
@@ -424,11 +467,13 @@ class OneModel:
             request=(
                 CallerRequest.MESSAGE
                 if callback
+                else CallerRequest.SPEAK
+                if transfer
                 else answer.request
                 if request_quote
                 else CallerRequest.NONE
             ),
-            request_quote=callback[0] if callback else request_quote,
+            request_quote=callback[0] if callback else transfer[0] if transfer else request_quote,
             location_blocked=location_blocked,
             location_quote=(location_quote or previous.location_quote) if location_blocked else "",
             delivery_handoff_blocked=handoff_blocked,
@@ -472,6 +517,14 @@ class OneModel:
                 if latest.language == "hi"
                 else "I can't confirm the building. Please check the delivery address in your app."
             )
+        if (
+            delivery
+            and not location_blocked
+            and not owner_blocker
+            and REPEAT_DIRECTIONS.search(latest.text)
+            and caller_file.owner.delivery_instructions.strip()
+        ):
+            speech, action, evidence = "", TurnAction.DROPOFF, latest.text
         message_turn_ids: tuple[int, ...] = ()
         if (
             action is TurnAction.CONTINUE

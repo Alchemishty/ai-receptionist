@@ -11,7 +11,7 @@ from typing import Literal
 
 from receptionist.core.call.asks import AskStatus as AskStatus  # re-exported
 from receptionist.core.call.commands import DirectiveSpeech, HandoffCard, SpeechContent
-from receptionist.core.call.events import TimerName
+from receptionist.core.call.events import ScreeningCompleted, TimerName
 from receptionist.core.call.turn_plan import ConversationState
 from receptionist.core.directive import Directive, Goal
 from receptionist.core.identity.canonical import CanonicalClaim
@@ -225,6 +225,7 @@ class PhaseState:
     delivery_escalation_attempted: bool = False
     latest_turn_index: int = -1
     running_screenings: frozenset[int] = frozenset()
+    paused_screening: ScreeningCompleted | None = None
     unscreened_turns: tuple[tuple[int, str], ...] = ()  # final caller text pending extraction
     caller_texts: tuple[str, ...] = ()  # every non-filler final caller turn, for word rules
     asks: tuple[Ask, ...] = ()

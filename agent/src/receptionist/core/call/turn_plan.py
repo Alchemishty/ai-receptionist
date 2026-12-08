@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from enum import StrEnum
 
 MESSAGE_OFFER = re.compile(
-    r"\b(?:can take|leave|take) (?:a |your )?message\b|"
+    r"\b(?:can take|leave|take|pass along|pass on) (?:a |your )?message\b|"
     r"(?:संदेश|मैसेज)\s*(?:ले|छोड़)|क्या मैं.{0,30}(?:संदेश|मैसेज)",
     re.I,
 )

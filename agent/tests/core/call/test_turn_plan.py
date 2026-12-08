@@ -50,6 +50,37 @@ def test_a_model_ring_does_not_run_while_the_caller_has_resumed_speaking():
     assert not any(isinstance(command, RingOwner | Speak) for command in commands)
 
 
+@pytest.mark.parametrize("without_words", [True, False])
+def test_plan_paused_by_caller_speech_only_resumes_on_wordless_end(without_words):
+    call = Call()
+    call.answer(caller_file())
+    call.turn("I'm calling about a birthday event.")
+    call.send(ev.CallerSpeechStarted())
+    reply = "Which date are you planning for?"
+    plan = TurnPlan(reply, TurnAction.CONTINUE, "")
+    call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    commands = call.send(ev.CallerSpeechEnded(without_words=without_words))
+    if without_words:
+        assert only(commands, Speak).content == FixedSpeech(reply)
+    else:
+        assert not any(isinstance(command, Speak) for command in commands)
+        call.send(ev.CallerTurnFinal(1, "Actually, the booking is confirmed.", "en"))
+    assert call.state.phase.paused_screening is None
+
+
+def test_runtime_rejects_message_save_when_caller_asked_to_connect():
+    call = Call()
+    call.answer(caller_file(owner=replace(OWNER, mode=OwnerMode.DND)))
+    text = "Can you connect me with her?"
+    call.turn(text)
+    conversation = ConversationState(
+        request=CallerRequest.SPEAK, request_quote=text, message_consent=True
+    )
+    plan = TurnPlan("", TurnAction.SAVE_MESSAGE, text, conversation)
+    call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert call.state.phase.message is None
+
+
 def test_declining_a_call_uses_a_signoff_without_a_message_offer():
     call = Call()
     call.answer(caller_file())
@@ -72,10 +103,15 @@ def test_unknown_caller_with_a_specific_reason_can_ring_in_normal_mode():
         request=CallerRequest.SPEAK,
         request_quote=request,
     )
-    plan = TurnPlan("", TurnAction.RING, reason, conversation)
+    plan = TurnPlan("What details do you need?", TurnAction.CONTINUE, "", conversation)
     commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
     assert any(isinstance(command, RingOwner) for command in commands)
     assert call.state.phase.conversation == conversation
+
+    call.finish_current()
+    call.fire(ev.TimerName.HANDOFF_TIMEOUT)
+    call.send(ev.CallerHungUp())
+    assert call.phase is Phase.ENDED
 
 
 def test_unknown_caller_stating_only_a_relationship_does_not_ring():

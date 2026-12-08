@@ -25,6 +25,7 @@ async def test_courier_role_reversal_never_asks_caller_where_to_leave_order(
             "evidence": "Delivery for Mira.",
             "reason": "legitimate",
             "reason_quote": "Delivery for Mira.",
+            "reason_turn": None,
             "request": "none",
             "request_quote": "",
             "location": "unchanged",
@@ -72,6 +73,7 @@ async def test_busy_urgency_requires_grounded_time_constraint(
             "evidence": reason,
             "reason": "legitimate",
             "reason_quote": reason,
+            "reason_turn": None,
             "request": "speak",
             "request_quote": "Can I speak with her?",
             "location": "unchanged",
@@ -129,6 +131,7 @@ async def test_message_offer_advances_to_callback_or_acknowledgement(
             "evidence": "Please ask her to call him back." if proposed == "save_message" else "",
             "reason": "casual",
             "reason_quote": "",
+            "reason_turn": None,
             "request": "message" if proposed == "save_message" else "none",
             "request_quote": caller if proposed == "save_message" else "",
             "location": "unchanged",
@@ -179,6 +182,9 @@ async def test_message_offer_advances_to_callback_or_acknowledgement(
         ("No thanks.", "withdrawn", [1], True, False, ""),
     ],
 )
+@pytest.mark.parametrize(
+    "offer", ["Would you like to leave a message?", "I can pass along a message if you'd like."]
+)
 async def test_message_turn_references_use_caller_text_and_preserve_consent(
     monkeypatch: pytest.MonkeyPatch,
     latest: str,
@@ -187,6 +193,7 @@ async def test_message_turn_references_use_caller_text_and_preserve_consent(
     pending: bool,
     consent: bool,
     content: str,
+    offer: str,
 ) -> None:
     def complete(request: httpx.Request) -> httpx.Response:
         body = json.loads(request.content)
@@ -199,6 +206,7 @@ async def test_message_turn_references_use_caller_text_and_preserve_consent(
             "evidence": "Do not copy this paraphrase.",
             "reason": "unclear",
             "reason_quote": "",
+            "reason_turn": None,
             "request": "message",
             "request_quote": latest if choice != "unchanged" else "",
             "location": "unchanged",
@@ -215,7 +223,7 @@ async def test_message_turn_references_use_caller_text_and_preserve_consent(
     monkeypatch.setattr(
         httpx, "AsyncClient", lambda **kw: client(**kw, transport=httpx.MockTransport(complete))
     )
-    history = [TranscriptLine(Speaker.AGENT, "Would you like to leave a message?", "en")]
+    history = [TranscriptLine(Speaker.AGENT, offer, "en")]
     if latest != "Yes.":
         history.append(TranscriptLine(Speaker.CALLER, "Change of plans.", "en"))
     history.append(TranscriptLine(Speaker.CALLER, latest, "en"))
@@ -259,6 +267,7 @@ async def test_delivery_escalation_requires_a_blocked_handoff(
             "evidence": latest,
             "reason": "legitimate",
             "reason_quote": latest,
+            "reason_turn": None,
             "request": "none",
             "request_quote": "",
             "location": location,
