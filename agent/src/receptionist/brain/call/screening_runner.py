@@ -25,6 +25,7 @@ from receptionist.core.call.events import (
     ScreeningCompleted,
     ScreeningFailed,
 )
+from receptionist.core.call.turn_plan import ConversationState
 from receptionist.core.models import CallerFile, Claims
 
 _log = structlog.get_logger()
@@ -42,6 +43,7 @@ class _ScreenInput:
     pending_confirmation: str | None
     prior: Claims | None
     mode: str
+    conversation: ConversationState | None
 
 
 @dataclass
@@ -71,12 +73,13 @@ class ScreeningRunner:
         transcript: tuple[TranscriptLine, ...],
         caller_file: CallerFile,
         prior: Claims | None,
+        conversation: ConversationState | None = None,
     ) -> None:
         model = self._screener.one_model
         if model is None or self._early is not None or self._group is None:
             return
         request = _ScreenInput(
-            turn_index, transcript, caller_file, None, prior, model.mode(caller_file)
+            turn_index, transcript, caller_file, None, prior, model.mode(caller_file), conversation
         )
         early = _EarlyScreen(request)
         task = self._group.create_task(self._prepare(early))
@@ -101,7 +104,7 @@ class ScreeningRunner:
         request = early.request
         with bind_turn(request.turn_index):
             try:
-                return await self._screener.screen(
+                args = (
                     request.turn_index,
                     request.transcript,
                     request.caller_file,
@@ -109,6 +112,9 @@ class ScreeningRunner:
                     request.prior,
                     sentence_ready if self.on_sentence is not None else None,
                 )
+                if request.conversation is not None:
+                    return await self._screener.screen(*args, conversation=request.conversation)
+                return await self._screener.screen(*args)
             except Exception as error:
                 _log.info("early_screen_failed", error_type=type(error).__name__)
                 return None
@@ -120,6 +126,7 @@ class ScreeningRunner:
         caller_file: CallerFile,
         pending_confirmation: str | None = None,
         prior: Claims | None = None,
+        conversation: ConversationState | None = None,
     ) -> None:
         if self._group is None:
             raise RuntimeError("ScreeningRunner.attach() must be called before run()")
@@ -135,6 +142,7 @@ class ScreeningRunner:
                 pending_confirmation,
                 prior,
                 model.mode(caller_file) if model is not None else "",
+                conversation,
             )
             if early.request == request:
                 self._early = None
@@ -146,7 +154,13 @@ class ScreeningRunner:
                 self.discard_prepared()
                 early = None
         work = self._screen(
-            turn_index, tuple(transcript), caller_file, pending_confirmation, prior, early
+            turn_index,
+            tuple(transcript),
+            caller_file,
+            pending_confirmation,
+            prior,
+            early,
+            conversation,
         )
         task = self._group.create_task(work)
         self._tasks[turn_index] = task
@@ -195,6 +209,7 @@ class ScreeningRunner:
         pending_confirmation: str | None,
         prior: Claims | None,
         early: _EarlyScreen | None,
+        conversation: ConversationState | None,
     ) -> None:
         with bind_turn(turn_index):
             event: ScreeningCompleted | ScreeningFailed
@@ -203,6 +218,10 @@ class ScreeningRunner:
                 args = (turn_index, transcript, caller_file, pending_confirmation, prior)
                 if result is not None:
                     event = result
+                elif conversation is not None and isinstance(self._screener, Screener):
+                    event = await self._screener.screen(
+                        *args, self.on_sentence, conversation=conversation
+                    )
                 elif self.on_sentence is not None:
                     event = await self._screener.screen(*args, self.on_sentence)
                 else:

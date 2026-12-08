@@ -37,6 +37,7 @@ from receptionist.brain.ports.tracing import Tracer
 from receptionist.brain.prompts import load_prompt
 from receptionist.brain.transcript import TranscriptLine
 from receptionist.core.call.events import ScreenerStage, ScreeningCompleted
+from receptionist.core.call.turn_plan import ConversationState
 from receptionist.core.config import PolicyConfig, TimeoutConfig
 from receptionist.core.identity.canonical import (
     CanonicalClaim,
@@ -112,6 +113,8 @@ class Screener:
         pending_confirmation: str | None = None,
         prior: Claims | None = None,
         on_sentence: Callable[[str], None] | None = None,
+        *,
+        conversation: ConversationState | None = None,
     ) -> ScreeningCompleted:
         """Screen one turn. `pending_confirmation` is the name a confirmation just asked
         about ("Sorry, was that Rohit?"), if one is pending (design §3.7)."""
@@ -124,6 +127,8 @@ class Screener:
                         prior,
                         self._timeouts.screener_call_seconds,
                         on_sentence,
+                        conversation,
+                        turn_index,
                     )
             except httpx.TimeoutException as error:
                 raise ScreenerError(ScreenerStage.TIMEOUT, "turn model timed out") from error

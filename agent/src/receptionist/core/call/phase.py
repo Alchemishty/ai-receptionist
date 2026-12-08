@@ -70,7 +70,7 @@ from receptionist.core.call.state import (
     next_ring_id,
 )
 from receptionist.core.call.timers import cancel_timer, clear_fired, is_current, start_timer
-from receptionist.core.call.turn_plan import TurnAction
+from receptionist.core.call.turn_plan import CallerReason, CallerRequest, TurnAction, TurnPlan
 from receptionist.core.config import PolicyConfig, TimeoutConfig
 from receptionist.core.directive import Directive, Goal
 from receptionist.core.fixed_lines import (
@@ -104,6 +104,7 @@ from receptionist.core.policy import PolicyInput, decide, rules_for_call
 from receptionist.core.policy_input import EndCallAction, RingOwnerAction, SaveMessageAction
 from receptionist.core.risk import assess_risk
 from receptionist.core.rule_matching import resolve_rules
+from receptionist.core.speech_guard import allows_continuation
 from receptionist.core.triage.grant import (
     CallbackGreeting,
     GrantFacts,
@@ -811,6 +812,81 @@ def _on_screening(out: PhaseOutput, event: ScreeningCompleted, context: _Context
     return _decide(out, event.turn_index, context, force_speak=True)
 
 
+def _authorize_model_action(
+    plan: TurnPlan, caller: CallerFile, mode: OwnerMode, delivery_started: bool
+) -> TurnAction:
+    conversation = plan.conversation
+    if conversation is None:
+        return plan.action
+    reason = conversation.reason
+    request = conversation.request
+    contact = caller.contact
+    privileged = contact is not None and (
+        contact.is_vip
+        or "family" in contact.tags
+        or (contact.relationship or "").casefold() in {"family", "immediate family"}
+    )
+    match plan.action:
+        case TurnAction.RING:
+            if reason is CallerReason.EMERGENCY:
+                return TurnAction.RING
+            if mode is OwnerMode.DND or reason is CallerReason.SALES:
+                return TurnAction.CONTINUE
+            if reason is CallerReason.OWNER_DELIVERY_BLOCKER:
+                return TurnAction.RING
+            if request is CallerRequest.SPEAK and (
+                privileged
+                or (
+                    reason is CallerReason.LEGITIMATE
+                    and (mode is OwnerMode.NORMAL or conversation.needs_owner_now)
+                )
+            ):
+                return TurnAction.RING
+        case TurnAction.SAVE_MESSAGE:
+            if (
+                reason is not CallerReason.SALES
+                and request is CallerRequest.MESSAGE
+                and plan.evidence
+            ):
+                return TurnAction.SAVE_MESSAGE
+        case TurnAction.DECLINE:
+            if reason is CallerReason.SALES:
+                return TurnAction.DECLINE
+        case TurnAction.DROPOFF | TurnAction.DELIVERY_RESOLVED:
+            if (
+                conversation.delivery_known
+                and not conversation.location_blocked
+                and reason not in (CallerReason.OWNER_DELIVERY_BLOCKER, CallerReason.SALES)
+                and plan.evidence
+                and caller.owner.delivery_instructions.strip()
+                and (plan.action is TurnAction.DROPOFF or delivery_started)
+            ):
+                return plan.action
+        case TurnAction.CONTINUE:
+            return TurnAction.CONTINUE
+    return TurnAction.CONTINUE
+
+
+def _turn_recovery(plan: TurnPlan, language: str, can_offer_message: bool) -> str:
+    conversation = plan.conversation
+    if conversation is None:
+        return ""
+    hindi = is_hindi(language)
+    if plan.action in (TurnAction.DROPOFF, TurnAction.DELIVERY_RESOLVED):
+        return (
+            "मैं अभी ड्रॉप-ऑफ की जगह की पुष्टि नहीं कर सकती। क्या आप संदेश छोड़ना चाहेंगे?"
+            if hindi
+            else "I can't confirm a drop-off spot. Would you like to leave a message?"
+        )
+    if can_offer_message or plan.action is TurnAction.SAVE_MESSAGE:
+        return (
+            "क्या आप मीरा के लिए कोई संदेश छोड़ना चाहेंगे?"
+            if hindi
+            else "Would you like to leave a message?"
+        )
+    return ""
+
+
 def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Context) -> PhaseOutput:
     plan = event.plan
     phase = out.phase
@@ -819,11 +895,22 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
     policy_input = _policy_input(phase, context.at, False, context.config, False)
     rules = rules_for_call(policy_input)
     immediate_danger = concrete_emergency(event.claim)
-    action = plan.action
+    action = _authorize_model_action(plan, caller, policy_input.mode, phase.outcome is Route.HANDLE)
+    if plan.conversation is not None:
+        phase = replace(phase, conversation=plan.conversation)
+        out = out.with_phase(phase)
+
+    def message_instead() -> TurnAction:
+        if plan.conversation is None:
+            return TurnAction.SAVE_MESSAGE if plan.evidence else TurnAction.CONTINUE
+        if action is TurnAction.SAVE_MESSAGE:
+            return action
+        return TurnAction.CONTINUE
+
     if rules.action is RuleAction.DECLINE:
         action = TurnAction.DECLINE
     elif rules.conflicts or rules.action is RuleAction.TAKE_MESSAGE:
-        action = TurnAction.SAVE_MESSAGE if plan.evidence else TurnAction.CONTINUE
+        action = message_instead()
     elif (
         rules.action is RuleAction.ALWAYS_RING
         and not caller.is_degraded
@@ -836,13 +923,34 @@ def _apply_turn_plan(out: PhaseOutput, event: ScreeningCompleted, context: _Cont
         or (policy_input.decline_hold_active and not immediate_danger)
         or (policy_input.mode is OwnerMode.DND and not immediate_danger)
     ):
-        action = TurnAction.SAVE_MESSAGE if plan.evidence else TurnAction.CONTINUE
+        action = message_instead()
     if action is TurnAction.DROPOFF and not caller.owner.delivery_instructions.strip():
-        action = TurnAction.SAVE_MESSAGE if plan.evidence else TurnAction.CONTINUE
+        action = message_instead()
     if action is TurnAction.DELIVERY_RESOLVED and phase.outcome is not Route.HANDLE:
         action = TurnAction.CONTINUE
 
     speech = plan.speech if action is plan.action else ""
+    if action is TurnAction.CONTINUE and (
+        action is not plan.action or rules.action is RuleAction.TAKE_MESSAGE or rules.conflicts
+    ):
+        speech = _turn_recovery(
+            plan,
+            phase.language,
+            plan.conversation is not None
+            and (
+                plan.conversation.reason is not CallerReason.UNCLEAR
+                or rules.action is RuleAction.TAKE_MESSAGE
+                or bool(rules.conflicts)
+            ),
+        )
+    if (
+        action is TurnAction.CONTINUE
+        and plan.conversation is not None
+        and not allows_continuation(
+            speech, delivery_location_blocked=plan.conversation.location_blocked
+        )
+    ):
+        speech = _turn_recovery(plan, phase.language, True)
     actions: tuple[RingOwnerAction | EndCallAction | SaveMessageAction, ...] = ()
     route = phase.outcome
     ending: Resolution | None = None

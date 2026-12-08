@@ -105,3 +105,29 @@ def check_sentence(sentence: str, directive: Directive) -> GuardResult:
             if words.search(text) and offer not in directive.offers:
                 return GuardResult(Violation.UNAUTHORISED_OFFER, offer)
     return OK
+
+
+_UNPERFORMED_ACTION = re.compile(
+    r"\b(?:i'll|i will|i've|i have)\s+(?:now\s+)?"
+    r"(?:put you through|connect you|ring (?:her|him|them|the owner)|"
+    r"pass (?:that|it|this|your message|the message) (?:on|along)|"
+    r"save(?:d)? (?:your|the) message)\b|"
+    r"मैसेज\s*(?:पहुँचा|पहुंचा|भेज)\s*(?:देंगे|दूंगी|दूँगी|दूंगा|दूँगा)|"
+    r"आपको\s*(?:अभी\s*)?जोड़\s*(?:रहे|रही|देंगे|दूँगी)"
+)
+_UNAPPROVED_DROPOFF = re.compile(
+    r"\b(?:leave|drop off|hand) (?:it|the food|the order|the (?:parcel|package)) "
+    r"(?:at|with|to|in|outside|by)\b|"
+    r"(?:पर|के पास|को)\s*(?:रख|छोड़|दे)\s*(?:दीजिए|दें|दो)",
+)
+
+
+def allows_continuation(speech: str, *, delivery_location_blocked: bool) -> bool:
+    """Reject common claims of effects that a continue turn cannot perform."""
+    text = speech.casefold().replace("\u2019", "'")
+    if _UNPERFORMED_ACTION.search(text) or any(
+        _PROMISE.search(clause) and not _NEGATION.search(clause)
+        for clause in _PROMISE_CLAUSE.split(text)
+    ):
+        return False
+    return not (delivery_location_blocked and _UNAPPROVED_DROPOFF.search(text))

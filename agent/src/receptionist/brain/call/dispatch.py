@@ -74,7 +74,12 @@ def dispatch(command: Command, executors: Executors, view: CallView) -> None:
                 raise ValueError(f"RunScreener for turn {turn_index} before the caller file")
             prior = phase.claims_history[-1].raw if phase.claims_history else None
             executors.screening.run(
-                turn_index, view.transcript, phase.caller_file, pending_confirmation, prior
+                turn_index,
+                view.transcript,
+                phase.caller_file,
+                pending_confirmation,
+                prior,
+                phase.conversation,
             )
         case CancelScreening(turn_index):
             executors.screening.cancel(turn_index)

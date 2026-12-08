@@ -263,6 +263,7 @@ class CallActor:
                 (*self._transcript, line),
                 phase.caller_file,
                 prior,
+                phase.conversation,
             )
 
     def discard_prepared_reply(self) -> None:

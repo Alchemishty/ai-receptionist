@@ -12,6 +12,7 @@ from typing import Literal
 from receptionist.core.call.asks import AskStatus as AskStatus  # re-exported
 from receptionist.core.call.commands import DirectiveSpeech, HandoffCard, SpeechContent
 from receptionist.core.call.events import TimerName
+from receptionist.core.call.turn_plan import ConversationState
 from receptionist.core.directive import Directive, Goal
 from receptionist.core.identity.canonical import CanonicalClaim
 from receptionist.core.identity.consistency import (
@@ -208,6 +209,7 @@ class PhaseState:
     phase: Phase = Phase.RINGING
     caller_file: CallerFile | None = None
     language: str = ENGLISH  # the caller's, sticky across unsignalled turns (D5)
+    conversation: ConversationState = field(default_factory=ConversationState)
     claims_history: tuple[CanonicalClaim, ...] = ()  # every applied screening, in order
     claims: CanonicalClaim | None = None  # from the newest acting screening
     identity: IdentityRecord = _NO_IDENTITY

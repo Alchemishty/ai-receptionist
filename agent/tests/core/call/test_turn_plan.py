@@ -2,7 +2,13 @@ from dataclasses import replace
 
 from receptionist.core.call import events as ev
 from receptionist.core.call.commands import FixedSpeech, RingOwner, Speak
-from receptionist.core.call.turn_plan import TurnAction, TurnPlan
+from receptionist.core.call.turn_plan import (
+    CallerReason,
+    CallerRequest,
+    ConversationState,
+    TurnAction,
+    TurnPlan,
+)
 from receptionist.core.models import OwnerMode
 from tests.core.call.driver import STRONG_NUMBER_MATCH, Call, only
 from tests.core.factories import OWNER, caller_file, claims
@@ -49,3 +55,107 @@ def test_declining_a_call_uses_a_signoff_without_a_message_offer():
     plan = TurnPlan("Would you like to leave a message?", TurnAction.DECLINE, caller_text)
     commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
     assert only(commands, Speak).content != FixedSpeech(plan.speech)
+
+
+def test_unknown_caller_with_a_specific_reason_can_ring_in_normal_mode():
+    call = Call()
+    call.answer(caller_file())
+    reason = "I'm from her clinic calling about a post-surgery appointment."
+    request = "Can I speak with her?"
+    call.turn(f"{reason} {request}")
+    conversation = ConversationState(
+        reason=CallerReason.LEGITIMATE,
+        reason_quote=reason,
+        request=CallerRequest.SPEAK,
+        request_quote=request,
+    )
+    plan = TurnPlan("", TurnAction.RING, reason, conversation)
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert any(isinstance(command, RingOwner) for command in commands)
+    assert call.state.phase.conversation == conversation
+
+
+def test_unknown_caller_stating_only_a_relationship_does_not_ring():
+    call = Call()
+    call.answer(caller_file())
+    call.turn("I'm her friend. Can I speak with her?")
+    conversation = ConversationState(
+        reason=CallerReason.UNCLEAR,
+        request=CallerRequest.SPEAK,
+        request_quote="Can I speak with her?",
+    )
+    plan = TurnPlan("I'll connect you.", TurnAction.RING, "", conversation)
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert not any(isinstance(command, RingOwner) for command in commands)
+    assert only(commands, Speak).content != FixedSpeech(plan.speech)
+
+
+def test_routine_ring_blocked_by_busy_mode_offers_message_without_saving():
+    call = Call()
+    call.answer(caller_file(owner=replace(OWNER, mode=OwnerMode.BUSY)))
+    reason = "I'm calling about a regular follow-up appointment."
+    request = "Can I speak with her?"
+    call.turn(f"{reason} {request}")
+    conversation = ConversationState(
+        reason=CallerReason.LEGITIMATE,
+        reason_quote=reason,
+        request=CallerRequest.SPEAK,
+        request_quote=request,
+    )
+    plan = TurnPlan("I'll connect you.", TurnAction.RING, reason, conversation)
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert not any(isinstance(command, RingOwner) for command in commands)
+    assert call.state.phase.message is None
+    assert only(commands, Speak).content == FixedSpeech("Would you like to leave a message?")
+
+
+def test_runtime_blocks_dropoff_when_caller_corrected_the_location():
+    call = Call()
+    call.answer(caller_file())
+    correction = "There is no front desk here."
+    call.turn(correction)
+    conversation = ConversationState(
+        delivery_known=True, location_blocked=True, location_quote=correction
+    )
+    plan = TurnPlan("", TurnAction.DROPOFF, correction, conversation)
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert only(commands, Speak).content == FixedSpeech(
+        "I can't confirm a drop-off spot. Would you like to leave a message?"
+    )
+    assert call.state.phase.conversation.location_blocked
+
+
+def test_runtime_does_not_save_a_reason_as_a_message_without_consent():
+    call = Call()
+    call.answer(caller_file())
+    call.turn("I just wanted to say hello.")
+    plan = TurnPlan(
+        "I'll pass your message along.",
+        TurnAction.SAVE_MESSAGE,
+        "I just wanted to say hello.",
+        ConversationState(reason=CallerReason.CASUAL),
+    )
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert call.state.phase.message is None
+    assert only(commands, Speak).content == FixedSpeech("Would you like to leave a message?")
+
+
+def test_continue_cannot_promise_a_message_or_invent_a_dropoff():
+    call = Call()
+    call.answer(caller_file())
+    correction = "There is no front desk here."
+    call.turn(correction)
+    conversation = ConversationState(
+        delivery_known=True,
+        location_blocked=True,
+        location_quote=correction,
+    )
+    plan = TurnPlan(
+        "Leave the package with security. I'll pass that along.",
+        TurnAction.CONTINUE,
+        "",
+        conversation,
+    )
+    commands = call.send(ev.ScreeningCompleted(0, claims(), STRONG_NUMBER_MATCH, plan))
+    assert only(commands, Speak).content == FixedSpeech("Would you like to leave a message?")
+    assert call.state.phase.message is None

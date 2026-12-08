@@ -13,8 +13,43 @@ class TurnAction(StrEnum):
     DELIVERY_RESOLVED = "delivery_resolved"
 
 
+class CallerReason(StrEnum):
+    UNCLEAR = "unclear"
+    LEGITIMATE = "legitimate"
+    CASUAL = "casual"
+    SALES = "sales"
+    EMERGENCY = "emergency"
+    OWNER_DELIVERY_BLOCKER = "owner_delivery_blocker"
+
+
+class CallerRequest(StrEnum):
+    NONE = "none"
+    SPEAK = "speak"
+    MESSAGE = "message"
+
+
+class DeliveryLocation(StrEnum):
+    UNCHANGED = "unchanged"
+    BLOCKED = "blocked"
+    AVAILABLE = "available"
+
+
+@dataclass(frozen=True)
+class ConversationState:
+    reason: CallerReason = CallerReason.UNCLEAR
+    reason_quote: str = ""
+    request: CallerRequest = CallerRequest.NONE
+    request_quote: str = ""
+    location_blocked: bool = False
+    location_quote: str = ""
+    delivery_known: bool = False
+    needs_owner_now: bool = False
+    source_turn: int = -1
+
+
 @dataclass(frozen=True)
 class TurnPlan:
     speech: str
     action: TurnAction
     evidence: str
+    conversation: ConversationState | None = None
