@@ -37,6 +37,11 @@ LOCATION_PROBLEM = re.compile(
     r"कौन[ -]?सी बिल्डिंग|रिसेप्शन नहीं",
     re.I,
 )
+COURIER_ROLE_REVERSAL = re.compile(
+    r"\bwhere (?:should|can|do) (?:i|we) (?:leave|drop|put)\b|"
+    r"कह[ााँं]+ (?:छोड़|रख) दू[ंँ]",
+    re.I,
+)
 VAGUE_REASON = re.compile(
     r"^(?:i (?:need|want|would like) to (?:speak|talk)"
     r"(?: to (?:her|him|them|meera(?: iyer)?|the owner))?|"
@@ -107,6 +112,8 @@ a current delivery, propose dropoff when instructions are available and no obsta
 
 DELIVERY_GUIDANCE = """
 Delivery-specific rules:
+- You are the recipient's receptionist. The caller is the courier. Never ask where you
+  should leave the order. "Delivery for Mira" is sufficient to offer approved drop-off.
 - A question about which building, an unavailable or refusing desk, or another unresolved
   location problem blocks dropoff. If they ask which building, say you cannot verify it and
   suggest checking the order once. If they say there is no desk, acknowledge that and offer a
@@ -305,4 +312,16 @@ class OneModel:
             .apply(prior, latest.language)
             .to_claims(None)
         )
-        return TurnPlan(answer.speech.strip(), answer.action, evidence, conversation), claims
+        speech, action = answer.speech.strip(), answer.action
+        if delivery and action is TurnAction.CONTINUE and COURIER_ROLE_REVERSAL.search(speech):
+            speech = ""
+            latest_reason = grounded_quote(reason_quote, latest.text)
+            if (
+                reason is CallerReason.LEGITIMATE
+                and conversation.request is CallerRequest.NONE
+                and latest_reason
+                and not location_blocked
+                and caller_file.owner.delivery_instructions.strip()
+            ):
+                action, evidence = TurnAction.DROPOFF, latest_reason
+        return TurnPlan(speech, action, evidence, conversation), claims
