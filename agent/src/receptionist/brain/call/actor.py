@@ -257,12 +257,17 @@ class CallActor:
             return
         line = TranscriptLine(Speaker.CALLER, text, turn_language(language, phase.language))
         prior = phase.claims_history[-1].raw if phase.claims_history else None
-        self._screening.prepare(
-            self._last_caller_turn_index + 1, (*self._transcript, line), phase.caller_file, prior
-        )
+        with self._call_context():
+            self._screening.prepare(
+                self._last_caller_turn_index + 1,
+                (*self._transcript, line),
+                phase.caller_file,
+                prior,
+            )
 
     def discard_prepared_reply(self) -> None:
-        self._screening.discard_prepared()
+        with self._call_context():
+            self._screening.discard_prepared()
 
     def prepare_sentence_with(self, callback: Callable[[str], None]) -> None:
         self._screening.on_sentence = callback

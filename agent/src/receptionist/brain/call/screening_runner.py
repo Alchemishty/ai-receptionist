@@ -151,6 +151,10 @@ class ScreeningRunner:
         task = self._group.create_task(work)
         self._tasks[turn_index] = task
         task.add_done_callback(lambda _: self._forget(turn_index))
+        # A committed task may be cancelled before it gets to await the adopted draft.
+        if early is not None and early.task is not None:
+            draft = early.task
+            task.add_done_callback(lambda _: draft.cancel())
 
     def cancel(self, turn_index: int) -> None:
         """Stop a turn's screening; nothing is reported for it. Idempotent: cancelling a turn
