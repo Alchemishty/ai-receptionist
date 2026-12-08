@@ -8,8 +8,10 @@ import re
 from collections.abc import Callable, Sequence
 from dataclasses import asdict
 from datetime import UTC, datetime
+from enum import StrEnum
 
 import httpx
+import structlog
 from pydantic import BaseModel, ConfigDict, Field
 
 from receptionist.brain.llm_schemas import SparseClaimUpdate
@@ -17,6 +19,7 @@ from receptionist.brain.ports.storage import Speaker
 from receptionist.brain.sentences import SentenceChunker
 from receptionist.brain.transcript import TranscriptLine
 from receptionist.core.call.turn_plan import (
+    MESSAGE_OFFER,
     CallerReason,
     CallerRequest,
     ConversationState,
@@ -50,6 +53,25 @@ TIME_SENSITIVE = re.compile(
     r"मिनट में|समय सीमा|आगे नहीं बढ़|इंतज़ार नहीं",
     re.I,
 )
+CALLBACK_REQUEST = re.compile(
+    r"^(?:yes[, .]+|please\s+|हाँ[,. ]*|हां[,. ]*|जी[,. ]*)*"
+    r"(?:tell|ask) (?:her|him|them|meera) to call me(?: back)?"
+    r"(?:\s+(?:please|soon|today|as soon as possible))?[.?!।]*$"
+    r"|^(?:हाँ[,. ]*|हां[,. ]*|जी[,. ]*)*"
+    r"(?:उसको|उसे|उनको|उन्हें|मीरा(?: जी)? को) (?:बोलना|बोल दो|कहना|कह दो|बता देना)"
+    r" (?:कि )?(?:मुझे|मुझको) (?:call|कॉल|फोन|फ़ोन) कर (?:दे|दें|लें)[.?!।]*$",
+    re.I,
+)
+_log = structlog.get_logger()
+BARE_ACCEPTANCE = re.compile(r"^(?:yes|sure|okay|ok|yeah|हाँ|हां|जी|ठीक है)[.?!।]*$", re.I)
+BARE_REFUSAL = re.compile(r"^(?:no(?: thanks)?|नहीं(?: धन्यवाद)?)[.?!।]*$", re.I)
+
+TRANSFER_ALTERNATIVE = re.compile(
+    r"\bor\b.{0,75}(?:connect|put you through|see if .{0,20}available)|"
+    r"या.{0,50}(?:कनेक्ट|जोड़|बात करवा)",
+    re.I,
+)
+NAME_INTRODUCTION = re.compile(r"\bmy name is\b|मेरा नाम", re.I)
 VAGUE_REASON = re.compile(
     r"^(?:i (?:need|want|would like) to (?:speak|talk)"
     r"(?: to (?:her|him|them|meera(?: iyer)?|the owner))?|"
@@ -103,15 +125,27 @@ changes their request. A name or claimed relationship never verifies the number.
   without the owner uses the approved drop-off process.
 - A bare request to speak has an unclear reason. Ask the purpose once. If they only say they
   are a friend or want to catch up, offer to take a message, unless saved VIP or family rules
-  apply. Use continue for all questions and offers.
+  apply. A saved VIP asking to speak about dinner plans should ring in Normal or Busy.
+  Use continue for questions and offers.
 - Save a message only with both an explicit request or acceptance and specific content.
+  A request to tell the owner to call back provides both consent and content.
+  If you cannot ring the owner, offer a message alone. Do not offer to check availability
+  as an alternative. After acceptance, a statement with what to relay is a message even
+  without another "please tell her".
+  For save_message, put the turn IDs with the intended content in message_turns. Select
+  caller turns only. Exclude greetings, bare acceptance, and name-only turns. The runtime
+  copies those turns, so do not duplicate the content in evidence. Set message_consent
+  to accepted or withdrawn only for a new explicit choice and quote it in request_quote.
+  Otherwise use unchanged. If consent is already accepted, ask only for missing content.
+  If a message was already offered, do not offer it again just because the caller gives their
+  name or repeats their request to speak. Acknowledge the name or explain the transfer limit.
   A topic, purpose, or live request is not a message request. Do not claim to have saved a
   message, contacted the owner, or completed a transfer. The runtime reports results.
 
 For reason_quote, request_quote and evidence, copy the exact necessary words from caller
-turns without wrapping quotes. For message, request_quote is the request or acceptance and
-evidence is the content to record. For ring, reason_quote explains why and request_quote
-shows the caller asked to speak. Use empty strings for unknown or inapplicable quotes.
+turns without wrapping quotes. For a message, request_quote is the request or acceptance.
+For ring, reason_quote explains why and request_quote shows the caller asked to speak.
+Use empty strings for unknown or inapplicable quotes.
 For location changes use location_quote from the latest caller turn. If no new location
 information was given, use unchanged. Treat corrections and denials as meaningful.
 Never share a private address, location, schedule, contacts or access code.
@@ -138,6 +172,12 @@ Delivery-specific rules:
 """
 
 
+class MessageConsent(StrEnum):
+    UNCHANGED = "unchanged"
+    ACCEPTED = "accepted"
+    WITHDRAWN = "withdrawn"
+
+
 class ModelTurn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -153,6 +193,8 @@ class ModelTurn(BaseModel):
     location_quote: str
     needs_owner_now: bool
     urgency_quote: str
+    message_turns: list[int]
+    message_consent: MessageConsent
 
 
 _SPEECH_FIELD = re.compile(r'^\s*\{\s*"speech"\s*:\s*"((?:[^"\\]|\\.)*)')
@@ -179,6 +221,10 @@ class OneModel:
         last_reply = next(
             (line.text for line in reversed(transcript) if line.speaker is Speaker.AGENT), ""
         )
+        message_offer_heard = previous.message_offer_heard or any(
+            line.speaker is Speaker.AGENT and MESSAGE_OFFER.search(line.text)
+            for line in transcript[-16:]
+        )
         delivery = previous.delivery_known or bool(DELIVERY.search(latest.text))
         contact = caller_file.contact
         mode = effective_mode(caller_file.owner, datetime.now(UTC))
@@ -188,6 +234,7 @@ class OneModel:
             "reply_language": latest.language,
             "conversation": asdict(previous),
             "last_reply_actually_played": last_reply,
+            "message_offer_already_heard": message_offer_heard,
             "approved_drop_off": bool(caller_file.owner.delivery_instructions.strip()),
             "caller_number_matches": None
             if contact is None
@@ -197,7 +244,11 @@ class OneModel:
                 "vip": contact.is_vip,
             },
         }
-        history = [{"speaker": line.speaker.value, "text": line.text} for line in transcript[-16:]]
+        visible = dict(enumerate(transcript[-16:], max(0, len(transcript) - 16)))
+        history = [
+            {"turn_id": identifier, "speaker": line.speaker.value, "text": line.text}
+            for identifier, line in visible.items()
+        ]
         key = os.environ.get("OPENAI_API_KEY")
         if not key:
             raise RuntimeError("OPENAI_API_KEY is required for the one-model cascade")
@@ -292,17 +343,49 @@ class OneModel:
             location_blocked = answer.location is DeliveryLocation.BLOCKED
         if delivery and LOCATION_PROBLEM.search(latest.text):
             location_blocked, location_quote = True, latest.text
+        callback = CALLBACK_REQUEST.fullmatch(latest.text.strip())
+        latest_consent_quote = grounded_quote(answer.request_quote, latest.text)
+        bare_acceptance = bool(BARE_ACCEPTANCE.fullmatch(latest.text.strip()))
+        consent = previous.message_consent
+        if BARE_REFUSAL.fullmatch(latest.text.strip()) or (
+            answer.message_consent is MessageConsent.WITHDRAWN and latest_consent_quote
+        ):
+            consent = False
+        elif (
+            callback
+            or (
+                bare_acceptance
+                and MESSAGE_OFFER.search(last_reply)
+                and not TRANSFER_ALTERNATIVE.search(last_reply)
+            )
+            or (
+                not bare_acceptance
+                and answer.message_consent is MessageConsent.ACCEPTED
+                and latest_consent_quote
+            )
+        ):
+            consent = True
+        elif answer.request is CallerRequest.SPEAK and latest_consent_quote:
+            consent = False
         conversation = ConversationState(
             reason=reason,
             reason_quote=reason_quote,
-            request=answer.request if request_quote else CallerRequest.NONE,
-            request_quote=request_quote,
+            request=(
+                CallerRequest.MESSAGE
+                if callback
+                else answer.request
+                if request_quote
+                else CallerRequest.NONE
+            ),
+            request_quote=callback[0] if callback else request_quote,
             location_blocked=location_blocked,
             location_quote=location_quote or previous.location_quote,
             delivery_known=delivery or answer.purpose is PurposeCategory.DELIVERY,
             needs_owner_now=bool(urgency_quote),
             urgency_quote=urgency_quote,
             source_turn=turn_index,
+            message_consent=consent,
+            message_offer_heard=message_offer_heard,
         )
         evidence = (
             grounded_quote(answer.evidence.strip().strip('“”"'), latest.text)
@@ -327,6 +410,75 @@ class OneModel:
             .to_claims(None)
         )
         speech, action = answer.speech.strip(), answer.action
+        message_turn_ids: tuple[int, ...] = ()
+        if (
+            action is TurnAction.CONTINUE
+            and MESSAGE_OFFER.search(speech)
+            and (TRANSFER_ALTERNATIVE.search(speech))
+        ):
+            speech = (
+                "क्या आप कोई संदेश छोड़ना चाहेंगे?"
+                if latest.language == "hi"
+                else "Would you like to leave a message?"
+            )
+        if callback and reason is not CallerReason.SALES:
+            speech, action, evidence = "", TurnAction.SAVE_MESSAGE, callback[0]
+            message_turn_ids = (next(key for key, line in visible.items() if line is latest),)
+        elif consent and bare_acceptance:
+            action, evidence = TurnAction.CONTINUE, ""
+            speech = (
+                "मैं क्या संदेश दूँ?" if latest.language == "hi" else "What would you like me to pass on?"
+            )
+        elif action is TurnAction.SAVE_MESSAGE:
+            evidence = ""
+            references = [
+                (identifier, visible.get(identifier))
+                for identifier in sorted(set(answer.message_turns))
+            ]
+            if not consent:
+                _log.info("message_validation_failed", reason="missing_consent", turn=turn_index)
+            elif any(line is None or line.speaker is not Speaker.CALLER for _, line in references):
+                _log.info("message_validation_failed", reason="invalid_reference", turn=turn_index)
+            else:
+                selected = [
+                    (identifier, line.text.strip())
+                    for identifier, line in references
+                    if line is not None
+                    and line.text.strip()
+                    and not BARE_ACCEPTANCE.fullmatch(line.text.strip())
+                    and not BARE_REFUSAL.fullmatch(line.text.strip())
+                ]
+                message_turn_ids = tuple(identifier for identifier, _ in selected)
+                evidence = " ".join(content for _, content in selected)
+                if not evidence:
+                    _log.info(
+                        "message_validation_failed", reason="missing_content", turn=turn_index
+                    )
+        if (
+            consent
+            and action is TurnAction.CONTINUE
+            and message_offer_heard
+            and MESSAGE_OFFER.search(speech)
+        ):
+            speech = (
+                "मैं क्या संदेश दूँ?" if latest.language == "hi" else "What would you like me to pass on?"
+            )
+        elif action is TurnAction.CONTINUE and message_offer_heard and MESSAGE_OFFER.search(speech):
+            if NAME_INTRODUCTION.search(latest.text):
+                speech = (
+                    "नाम बताने के लिए धन्यवाद।" if latest.language == "hi" else "Thanks for your name."
+                )
+            elif conversation.location_blocked:
+                speech = (
+                    "मेरे पास किसी दूसरी ड्रॉप-ऑफ जगह की जानकारी नहीं है।"
+                    if latest.language == "hi"
+                    else "I don't have another approved drop-off location."
+                )
+            elif latest.language == "hi":
+                speech = "मैं अभी आपकी बात उनसे नहीं करवा सकती।"
+            else:
+                speech = "I can't put you through right now."
+
         if delivery and action is TurnAction.CONTINUE and COURIER_ROLE_REVERSAL.search(speech):
             speech = ""
             latest_reason = grounded_quote(reason_quote, latest.text)
@@ -338,4 +490,4 @@ class OneModel:
                 and caller_file.owner.delivery_instructions.strip()
             ):
                 action, evidence = TurnAction.DROPOFF, latest_reason
-        return TurnPlan(speech, action, evidence, conversation), claims
+        return TurnPlan(speech, action, evidence, conversation, message_turn_ids), claims

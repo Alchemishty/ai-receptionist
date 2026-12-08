@@ -31,6 +31,8 @@ async def test_courier_role_reversal_never_asks_caller_where_to_leave_order(
             "location_quote": "",
             "needs_owner_now": False,
             "urgency_quote": "",
+            "message_turns": [],
+            "message_consent": "unchanged",
         }
         return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
 
@@ -76,6 +78,8 @@ async def test_busy_urgency_requires_grounded_time_constraint(
             "location_quote": "",
             "needs_owner_now": True,
             "urgency_quote": reason,
+            "message_turns": [],
+            "message_consent": "unchanged",
         }
         return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
 
@@ -93,3 +97,137 @@ async def test_busy_urgency_requires_grounded_time_constraint(
     assert plan.conversation is not None
     assert plan.conversation.needs_owner_now is urgent
     assert plan.conversation.urgency_quote == (reason if urgent else "")
+
+
+@pytest.mark.parametrize(
+    ("caller", "proposed", "spoken", "expected"),
+    [
+        (
+            "हां, उसको बोलना मुझे call कर दे.",
+            "save_message",
+            "ठीक है, मैं उन्हें बता दूँगी।",
+            TurnAction.SAVE_MESSAGE,
+        ),
+        (
+            "मेरा नाम राकेश है.",
+            "continue",
+            "धन्यवाद राकेश, क्या आप कोई संदेश छोड़ना चाहेंगे?",
+            TurnAction.CONTINUE,
+        ),
+    ],
+)
+async def test_message_offer_advances_to_callback_or_acknowledgement(
+    monkeypatch: pytest.MonkeyPatch, caller: str, proposed: str, spoken: str, expected: TurnAction
+) -> None:
+    def complete(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        assert '"message_offer_already_heard": true' in body["messages"][0]["content"]
+        answer = {
+            "speech": spoken,
+            "action": proposed,
+            "purpose": "personal",
+            "evidence": "Please ask her to call him back." if proposed == "save_message" else "",
+            "reason": "casual",
+            "reason_quote": "",
+            "request": "message" if proposed == "save_message" else "none",
+            "request_quote": caller if proposed == "save_message" else "",
+            "location": "unchanged",
+            "location_quote": "",
+            "needs_owner_now": False,
+            "urgency_quote": "",
+            "message_turns": [],
+            "message_consent": "unchanged",
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
+
+    client = httpx.AsyncClient
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(**kw, transport=httpx.MockTransport(complete))
+    )
+    plan, _ = await OneModel().propose(
+        [
+            TranscriptLine(Speaker.AGENT, "क्या आप कोई संदेश छोड़ना चाहेंगे?", "hi"),
+            TranscriptLine(Speaker.CALLER, caller, "hi"),
+        ],
+        caller_file(),
+        None,
+        1,
+    )
+    assert plan.action is expected
+    if expected is TurnAction.SAVE_MESSAGE:
+        assert plan.evidence == caller
+    else:
+        assert "संदेश" not in plan.speech
+
+
+@pytest.mark.parametrize(
+    ("latest", "choice", "references", "pending", "consent", "content"),
+    [
+        ("Yes.", "accepted", [1], False, True, ""),
+        (
+            "The appointment moved to Friday.",
+            "unchanged",
+            [2, 1, 2],
+            True,
+            True,
+            "Change of plans. The appointment moved to Friday.",
+        ),
+        ("The appointment moved to Friday.", "unchanged", [0, 2], True, True, ""),
+        ("The appointment moved to Friday.", "unchanged", [42], True, True, ""),
+        ("The appointment moved to Friday.", "unchanged", [2], False, False, ""),
+        ("No thanks.", "withdrawn", [1], True, False, ""),
+    ],
+)
+async def test_message_turn_references_use_caller_text_and_preserve_consent(
+    monkeypatch: pytest.MonkeyPatch,
+    latest: str,
+    choice: str,
+    references: list[int],
+    pending: bool,
+    consent: bool,
+    content: str,
+) -> None:
+    def complete(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content)
+        history = json.loads(body["messages"][1]["content"])
+        assert history[-1] == {"turn_id": len(history) - 1, "speaker": "caller", "text": latest}
+        answer = {
+            "speech": "",
+            "action": "save_message",
+            "purpose": "personal",
+            "evidence": "Do not copy this paraphrase.",
+            "reason": "unclear",
+            "reason_quote": "",
+            "request": "message",
+            "request_quote": latest if choice != "unchanged" else "",
+            "location": "unchanged",
+            "location_quote": "",
+            "needs_owner_now": False,
+            "urgency_quote": "",
+            "message_turns": references,
+            "message_consent": choice,
+        }
+        return httpx.Response(200, json={"choices": [{"message": {"content": json.dumps(answer)}}]})
+
+    client = httpx.AsyncClient
+    monkeypatch.setenv("OPENAI_API_KEY", "test")
+    monkeypatch.setattr(
+        httpx, "AsyncClient", lambda **kw: client(**kw, transport=httpx.MockTransport(complete))
+    )
+    history = [TranscriptLine(Speaker.AGENT, "Would you like to leave a message?", "en")]
+    if latest != "Yes.":
+        history.append(TranscriptLine(Speaker.CALLER, "Change of plans.", "en"))
+    history.append(TranscriptLine(Speaker.CALLER, latest, "en"))
+    plan, _ = await OneModel().propose(
+        history,
+        caller_file(),
+        None,
+        1,
+        conversation=ConversationState(message_consent=pending),
+    )
+    assert plan.conversation is not None and plan.conversation.message_consent is consent
+    assert plan.evidence == content
+    if latest == "Yes.":
+        assert plan.action is TurnAction.CONTINUE
+        assert plan.speech == "What would you like me to pass on?"

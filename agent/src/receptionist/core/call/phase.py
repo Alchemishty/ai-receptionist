@@ -70,7 +70,13 @@ from receptionist.core.call.state import (
     next_ring_id,
 )
 from receptionist.core.call.timers import cancel_timer, clear_fired, is_current, start_timer
-from receptionist.core.call.turn_plan import CallerReason, CallerRequest, TurnAction, TurnPlan
+from receptionist.core.call.turn_plan import (
+    MESSAGE_OFFER,
+    CallerReason,
+    CallerRequest,
+    TurnAction,
+    TurnPlan,
+)
 from receptionist.core.config import PolicyConfig, TimeoutConfig
 from receptionist.core.directive import Directive, Goal
 from receptionist.core.fixed_lines import (
@@ -319,6 +325,8 @@ def _on_line_done(out: PhaseOutput, done: UtteranceDone, context: _Context) -> P
     """The floor finished a line: follow the closing line through retries, and settle the
     ask ledger's made / not made."""
     phase = _track_greeting(out.phase, done)
+    if phase.conversation.source_turn >= 0 and MESSAGE_OFFER.search(done.reason.spoken_text):
+        phase = replace(phase, conversation=replace(phase.conversation, message_offer_heard=True))
     utterance_id = done.intent.utterance_id
     asks = tuple(_settle_ask(a, done) if a.utterance_id == utterance_id else a for a in phase.asks)
     phase = replace(phase, asks=asks)
@@ -535,7 +543,11 @@ def _on_turn(out: PhaseOutput, event: CallerTurnFinal, context: _Context) -> Pha
         return _decide(out, event.turn_index, context, force_speak=True, acknowledged=True)
     # "haan" is the answer to a heard confirmation, not a filler (design §3.7).
     if is_filler(event.text) and not (
-        phase.phase is Phase.SCREENING and _heard_confirmation(phase) is not None
+        phase.phase is Phase.SCREENING
+        and (
+            _heard_confirmation(phase) is not None
+            or (phase.conversation.message_offer_heard and not phase.conversation.message_consent)
+        )
     ):
         return out
     out = _stop_greeting_for_caller(out)
@@ -843,11 +855,7 @@ def _authorize_model_action(
             ):
                 return TurnAction.RING
         case TurnAction.SAVE_MESSAGE:
-            if (
-                reason is not CallerReason.SALES
-                and request is CallerRequest.MESSAGE
-                and plan.evidence
-            ):
+            if reason is not CallerReason.SALES and conversation.message_consent and plan.evidence:
                 return TurnAction.SAVE_MESSAGE
         case TurnAction.DECLINE:
             if reason is CallerReason.SALES:
@@ -878,12 +886,10 @@ def _turn_recovery(plan: TurnPlan, language: str, can_offer_message: bool) -> st
             if hindi
             else "I can't confirm a drop-off spot. Would you like to leave a message?"
         )
+    if plan.action is TurnAction.SAVE_MESSAGE and conversation.message_consent:
+        return "मैं क्या संदेश दूँ?" if hindi else "What would you like me to pass on?"
     if can_offer_message or plan.action is TurnAction.SAVE_MESSAGE:
-        return (
-            "क्या आप मीरा के लिए कोई संदेश छोड़ना चाहेंगे?"
-            if hindi
-            else "Would you like to leave a message?"
-        )
+        return "क्या आप कोई संदेश छोड़ना चाहेंगे?" if hindi else "Would you like to leave a message?"
     return ""
 
 

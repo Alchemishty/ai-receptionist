@@ -1,7 +1,14 @@
 """A model proposal. The call runtime owns action authorization and execution."""
 
+import re
 from dataclasses import dataclass
 from enum import StrEnum
+
+MESSAGE_OFFER = re.compile(
+    r"\b(?:can take|leave|take) (?:a |your )?message\b|"
+    r"(?:संदेश|मैसेज)\s*(?:ले|छोड़)|क्या मैं.{0,30}(?:संदेश|मैसेज)",
+    re.I,
+)
 
 
 class TurnAction(StrEnum):
@@ -46,6 +53,8 @@ class ConversationState:
     needs_owner_now: bool = False
     urgency_quote: str = ""
     source_turn: int = -1
+    message_consent: bool = False
+    message_offer_heard: bool = False
 
 
 @dataclass(frozen=True)
@@ -54,3 +63,4 @@ class TurnPlan:
     action: TurnAction
     evidence: str
     conversation: ConversationState | None = None
+    message_turn_ids: tuple[int, ...] = ()
